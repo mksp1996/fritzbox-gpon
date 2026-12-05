@@ -1,15 +1,17 @@
 # FRITZ!Box GPON
 
-Home Assistant integration for reading GPON information from a FRITZ!Box device.
-
 ## Installation
+1. Copy `custom_components/fritzbox_gpon` into Home Assistant's `custom_components` directory.
+2. Restart Home Assistant.
+3. Add **FRITZ!Box GPON** from Settings → Devices & services. Use a FRITZ!Box user that can log into the web interface and access TR-064.
 
-Copy the `custom_components/fritzbox_gpon` directory into your Home Assistant configuration's `custom_components` directory and restart Home Assistant.
+## Glasfaser-Auslastung
+Version 0.1.7 reads `http://<fritzbox>/api/v0/monitor/segment/0`, the internal endpoint used by the FRITZ!OS Netzauslastung page. Sensors expose the latest sample for total downstream/upstream utilization and your own share, plus the upstream theoretical maximum if returned. Historical arrays, sample interval, and last sample timestamp are available as attributes. The observed sample interval is 60 seconds. Values are returned in percentage units by FRITZ!OS (for example, 1.3 means 1.3%), so they are not multiplied by 100.
 
-## Configuration
+The endpoint is internal and undocumented; AVM may change it. The integration uses the web login challenge-response to obtain a temporary SID and sends it as `Authorization: AVM-SID ...`. If web login uses HTTPS only, or the endpoint/authentication changes, the utilization sensors may be unavailable; the existing TR-064 sensors continue independently.
 
-Add the **FRITZ!Box GPON** integration through **Settings → Devices & services → Add integration**. Enter the FRITZ!Box host, port, username, and password.
 
-## Notes
+Version 0.1.8: ergänzt aussagekräftige Warnmeldungen für Fehler beim Login bzw. Abruf der internen Glasfaser-Monitor-API, damit die Ursache für nicht verfügbare Auslastungssensoren in den Home-Assistant-Protokollen sichtbar ist.
 
-The integration polls the configured device periodically and exposes the received values as sensor entities.
+
+Version 0.1.9: korrigiert die FRITZ!OS-Webanmeldung. Für PBKDF2 wird der von AVM dokumentierte Response-Wert `salt2$hash2` verwendet; der Legacy-Fallback nutzt MD5 statt SHA-256.
