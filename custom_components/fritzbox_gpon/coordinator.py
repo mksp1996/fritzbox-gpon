@@ -4,51 +4,274 @@ import hashlib
 import json
 import xml.etree.ElementTree as ET
 from datetime import timedelta
-
+from urllib.parse import urljoin
 import aiohttp
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
-
-from .const import DOMAIN, CONF_HOST, CONF_PORT, CONF_USERNAME, CONF_PASSWORD
+from .const import DOMAIN, CONF_HOST, CONF_PORT, CONF_USERNAME, CONF_PASSWORD, CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
+SOAP_ENV = "http://schemas.xmlsoap.org/soap/envelope/"
 
+# Field names observed in the FRITZ!Box 5590 Fiber response.
+FIELD_MAP = {
+    "NewOpticalSignalLevel": ("rx_power", "dBm"),
+    "NewTransmitOpticalLevel": ("tx_power", "dBm"),
+    "NewLowerOpticalThreshold": ("rx_power_min", "dBm"),
+    "NewUpperOpticalThreshold": ("rx_power_max", "dBm"),
+    "NewLowerTransmitPowerThreshold": ("tx_power_min", "dBm"),
+    "NewUpperTransmitPowerThreshold": ("tx_power_max", "dBm"),
+    "NewFiberMode": ("fiber_mode", None),
+    "NewSFPVendor": ("module_manufacturer", None),
+    "NewSFPType": ("module_type", None),
+    "NewSFPTYPE": ("module_type", None),
+    "NewSFPSerialNumber": ("module_serial_number", None),
+    "NewTXWavelength": ("tx_wavelength", "nm"),
+    "NewGPONSerial": ("gpon_serial", None),
+    "NewONUId": ("onu_id", None),
+    "NewUNIType": ("uni_type", None),
+    "NewGEMPortCount": ("gem_port_count", "ports"),
+    "NewBytesSent": ("bytes_sent", "B"),
+    "NewBytesReceived": ("bytes_received", "B"),
+    "NewPacketsSent": ("packets_sent", "packets"),
+    "NewPacketsReceived": ("packets_received", "packets"),
+    "NewPacketErrorsSent": ("packet_errors_sent", "packets"),
+    "NewPacketErrorsReceived": ("packet_errors_received", "packets"),
+    "NewPacketsMulticast": ("packets_multicast", "packets"),
+    "NewConnectionRateDown": ("connection_rate_down", "bit/s"),
+    "NewConnectionRateUp": ("connection_rate_up", "bit/s"),
+    "NewBestTrainState": ("best_train_state", None),
+    "NewResyncs": ("resyncs", "resyncs"),
+    "NewMinutesInShowtime": ("minutes_in_showtime", "min"),
+}
+def local(tag):
+    return tag.rsplit("}", 1)[-1]
 
-class FritzboxGponCoordinator(DataUpdateCoordinator):
-    def __init__(self, hass, entry):
-        self.host = entry.data[CONF_HOST]
-        self.port = entry.data.get(CONF_PORT, 80)
-        self.username = entry.data[CONF_USERNAME]
-        self.password = entry.data[CONF_PASSWORD]
-        self.session = aiohttp.ClientSession()
-        super().__init__(
-            hass,
-            _LOGGER,
-            name=DOMAIN,
-            update_interval=timedelta(seconds=30),
-        )
+class GponCoordinator(DataUpdateCoordinator):
+    def __init__(self, hass: HomeAssistant, entry):
+        self.entry = entry
+        self.host, self.port = entry.data[CONF_HOST], entry.data[CONF_PORT]
+        self.username, self.password = entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD]
+        self.control_url = None
+        self.service_type = None
+        self.timeout = aiohttp.ClientTimeout(total=15)
+        self._previous_counters = None
+        self._previous_time = None
+        self.web_base_url = f"http://{self.host}"
+        super().__init__(hass, _LOGGER, name=DOMAIN,
+            update_interval=timedelta(seconds=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)))
+
+    async def _get_session(self):
+        # Restore the earlier authentication path that worked for the user.
+        # Newer aiohttp versions support DigestAuthMiddleware as a client middleware;
+        # older versions fall back to BasicAuth for compatibility.
+        try:
+            middleware = aiohttp.DigestAuthMiddleware(self.username, self.password)
+            return aiohttp.ClientSession(
+                middlewares=[middleware],
+                timeout=self.timeout,
+            )
+        except (AttributeError, TypeError):
+            return aiohttp.ClientSession(
+                auth=aiohttp.BasicAuth(self.username, self.password),
+                timeout=self.timeout,
+            )
+
+    async def _get_web_sid(self, session):
+        """Log in to the FRITZ!Box web interface and return a temporary SID."""
+        login_url = f"{self.web_base_url}/login_sid.lua?version=2"
+        async with session.get(login_url) as resp:
+            resp.raise_for_status()
+            xml = await resp.text()
+        root = ET.fromstring(xml)
+        values = {local(node.tag): (node.text or "").strip() for node in root.iter() if not list(node)}
+        challenge = values.get("Challenge", "")
+        sid = values.get("SID", "")
+        if sid and sid != "0000000000000000":
+            return sid
+        if not challenge:
+            raise UpdateFailed("FRITZ!Box-Weblogin lieferte keine Challenge.")
+        if challenge.startswith("2$"):
+            # Current FRITZ!OS PBKDF2 challenge format: 2$iterations1$salt1$iterations2$salt2
+            parts = challenge.split("$")
+            if len(parts) != 5:
+                raise UpdateFailed("Unbekanntes Format der FRITZ!Box-Login-Challenge.")
+            iterations1, salt1, iterations2, salt2 = int(parts[1]), bytes.fromhex(parts[2]), int(parts[3]), bytes.fromhex(parts[4])
+            hash1 = hashlib.pbkdf2_hmac("sha256", self.password.encode("utf-8"), salt1, iterations1)
+            hash2 = hashlib.pbkdf2_hmac("sha256", hash1, salt2, iterations2)
+            # AVM specifies only salt2 + "$" + the second PBKDF2 hash,
+            # not the full challenge string.
+            response_value = f"{parts[4]}${hash2.hex()}"
+        else:
+            # Legacy FRITZ!OS challenge-response: MD5 of challenge-password,
+            # encoded as UTF-16 little-endian (AVM Session ID technical note).
+            digest = hashlib.md5((challenge + "-" + self.password).encode("utf-16le")).hexdigest()
+            response_value = f"{challenge}-{digest}"
+        payload = {"username": self.username, "response": response_value}
+        async with session.post(login_url, data=payload) as resp:
+            resp.raise_for_status()
+            xml = await resp.text()
+        root = ET.fromstring(xml)
+        values = {local(node.tag): (node.text or "").strip() for node in root.iter() if not list(node)}
+        sid = values.get("SID", "")
+        if not sid or sid == "0000000000000000":
+            raise ConfigEntryAuthFailed("FRITZ!Box-Webanmeldung fehlgeschlagen. Benutzername und Kennwort prüfen.")
+        return sid
+
+    async def _fetch_utilization(self):
+        """Read the same local segment-monitor endpoint used by the FRITZ!Box UI."""
+        timeout = aiohttp.ClientTimeout(total=15)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            sid = await self._get_web_sid(session)
+            url = f"{self.web_base_url}/api/v0/monitor/segment/0"
+            async with session.get(url, headers={"Authorization": f"AVM-SID {sid}", "Accept": "application/json"}) as resp:
+                if resp.status in (401, 403):
+                    body = (await resp.text())[:240]
+                    raise UpdateFailed(f"Monitor-API verweigert Zugriff (HTTP {resp.status}): {body}")
+                if resp.status >= 400:
+                    body = (await resp.text())[:240]
+                    raise UpdateFailed(f"Monitor-API HTTP {resp.status}: {body}")
+                try:
+                    payload = await resp.json(content_type=None)
+                except (ValueError, aiohttp.ContentTypeError) as err:
+                    body = (await resp.text())[:240]
+                    raise UpdateFailed(f"Monitor-API lieferte kein gültiges JSON: {body}") from err
+        data = {}
+        series = payload.get("data", [])
+        for item in series:
+            if item.get("mediaType") != "fiber":
+                continue
+            kind = item.get("type")
+            for direction, suffix in (("downstream", "download"), ("upstream", "upload")):
+                values = item.get(direction)
+                if not isinstance(values, list) or not values:
+                    continue
+                key_prefix = {
+                    "own": "utilization_own",
+                    "own_theoretical_max": "utilization_own_theoretical_max",
+                    "total": "utilization_total",
+                }.get(kind)
+                if key_prefix:
+                    key = f"{key_prefix}_{suffix}_pct"
+                    data[key] = {
+                        "value": round(float(values[-1]), 6),
+                        "unit": "%",
+                        "source": f"/api/v0/monitor/segment/0 ({kind}.{direction})",
+                        "history": values,
+                        "sample_interval_ms": payload.get("sampleInterval"),
+                        "last_sample_time": payload.get("lastSampleTime"),
+                    }
+        if data:
+            data["utilization_sample_interval_ms"] = payload.get("sampleInterval")
+            data["utilization_last_sample_time"] = payload.get("lastSampleTime")
+            _LOGGER.info("Glasfaser-Monitor-API erfolgreich: %d Auslastungswerte empfangen", len(data) - 2)
+        else:
+            _LOGGER.warning("Monitor-API antwortete, aber keine passenden Glasfaser-Reihen gefunden. JSON-Schlüssel: %s", list(payload.keys()) if isinstance(payload, dict) else type(payload).__name__)
+        return data
+
+    async def _discover(self, session):
+        async with session.get(f"http://{self.host}:{self.port}/tr64desc.xml") as resp:
+            if resp.status in (401, 403):
+                raise ConfigEntryAuthFailed("FRITZ!Box-Zugriff verweigert; Benutzerrechte/TR-064 prüfen.")
+            resp.raise_for_status()
+            root = ET.fromstring(await resp.text())
+        for node in root.iter():
+            if local(node.tag) == "service":
+                vals = {local(c.tag):(c.text or "").strip() for c in node}
+                st = vals.get("serviceType", "")
+                if "WANFiber" in st:
+                    self.service_type = st
+                    self.control_url = urljoin(f"http://{self.host}:{self.port}/", vals.get("controlURL", "").lstrip("/"))
+                    return
+        raise UpdateFailed("TR-064-Dienst X_AVM-DE_WANFiber wurde in tr64desc.xml nicht gefunden.")
+
+    async def _soap(self, session, action):
+        if not self.control_url:
+            await self._discover(session)
+        body = (f'<?xml version="1.0" encoding="utf-8"?>'
+                f'<s:Envelope xmlns:s="{SOAP_ENV}" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">'
+                f'<s:Body><u:{action} xmlns:u="{self.service_type}"/></s:Body></s:Envelope>')
+        headers = {"Content-Type": 'text/xml; charset="utf-8"',
+                   "SOAPAction": f'"{self.service_type}#{action}"'}
+        async with session.post(self.control_url, data=body.encode(), headers=headers) as resp:
+            txt = await resp.text()
+            if resp.status in (401,403):
+                raise ConfigEntryAuthFailed("Anmeldung fehlgeschlagen; FRITZ!Box-Benutzerrechte prüfen.")
+            if resp.status >= 400:
+                raise UpdateFailed(f"{action} fehlgeschlagen (HTTP {resp.status}): {txt[:160]}")
+        root = ET.fromstring(txt)
+        return {local(n.tag):n.text.strip() for n in root.iter() if not list(n) and n.text}
 
     async def _async_update_data(self):
+        data, raw = {}, {}
         try:
-            return await self._fetch_data()
-        except Exception as err:
-            raise UpdateFailed(f"Error communicating with FRITZ!Box GPON: {err}") from err
-
-    async def _fetch_data(self):
-        url = f"http://{self.host}:{self.port}/"
-        auth = aiohttp.BasicAuth(self.username, self.password)
-        async with self.session.get(url, auth=auth, timeout=aiohttp.ClientTimeout(total=15)) as response:
-            response.raise_for_status()
-            body = await response.text()
-        try:
-            root = ET.fromstring(body)
-            result = {child.tag.split("}")[-1]: child.text for child in root.iter() if child.text}
-        except ET.ParseError:
+            async with await self._get_session() as session:
+                for action in ("GetInfo", "GetInfoGPON", "GetStatistics"):
+                    try:
+                        raw.update(await self._soap(session, action))
+                    except ConfigEntryAuthFailed:
+                        raise
+                    except (aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, UpdateFailed) as err:
+                        _LOGGER.debug("WANFiber %s nicht verfügbar: %s", action, err)
+            for field, value in raw.items():
+                if field in FIELD_MAP:
+                    key, unit = FIELD_MAP[field]
+                    try:
+                        if key in {"rx_power","tx_power"}:
+                            # FRITZ!Box 5590 response observed by user returns 0 for
+                            # optical levels; expose as unavailable rather than fake 0 dBm.
+                            raw_level = float(value)
+                            val = None if raw_level == 0 else raw_level / 1000
+                        elif key in {"rx_power_min","rx_power_max","tx_power_min","tx_power_max"}:
+                            val = float(value) / 1000
+                        elif key in {"bytes_sent","bytes_received","packets_sent","packets_received",
+                                     "packet_errors_sent","packet_errors_received","packets_multicast",
+                                     "connection_rate_down","connection_rate_up","resyncs","minutes_in_showtime",
+                                     "onu_id","gem_port_count","tx_wavelength"}:
+                            val = int(value)
+                        else:
+                            val = value
+                    except (ValueError, TypeError):
+                        val = value
+                    data[key] = {"value": val, "unit": unit, "source": field}
+                else:
+                    # Preserve all unknown GPON fields as diagnostic attributes.
+                    pass
+            # Fetch actual optical segment utilization from the FRITZ!OS web API.
+            # This is the same endpoint used by the Netzauslastung page in the UI.
             try:
-                result = json.loads(body)
-            except json.JSONDecodeError:
-                result = {"response": body}
-        result["last_response_hash"] = hashlib.sha256(body.encode()).hexdigest()
-        return result
+                data.update(await self._fetch_utilization())
+            except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, ValueError, UpdateFailed) as err:
+                # Keep TR-064 sensors working even if the undocumented web API is unavailable.
+                # Log at warning level so the reason is visible without enabling debug logging.
+                _LOGGER.warning("Glasfaser-Auslastung über FRITZ!OS-API nicht verfügbar: %s", err)
 
-    async def async_shutdown(self):
-        await self.session.close()
+            # Estimate local WAN traffic from deltas of cumulative byte counters.
+            # This is not the provider's total GPON/PON utilization graph.
+            now = asyncio.get_running_loop().time()
+            sent = data.get("bytes_sent", {}).get("value")
+            received = data.get("bytes_received", {}).get("value")
+            if sent is not None and received is not None:
+                if self._previous_counters is not None and self._previous_time is not None:
+                    elapsed = max(now - self._previous_time, 0.001)
+                    prev_sent, prev_received = self._previous_counters
+                    delta_sent = max(int(sent) - int(prev_sent), 0)
+                    delta_received = max(int(received) - int(prev_received), 0)
+                    data["traffic_upload_bps"] = {"value": round(delta_sent * 8 / elapsed), "unit": "bit/s", "source": "byte-counter delta"}
+                    data["traffic_download_bps"] = {"value": round(delta_received * 8 / elapsed), "unit": "bit/s", "source": "byte-counter delta"}
+                    # Default reference capacity 1 Gbit/s each way; user can interpret
+                    # as approximate utilization and change constants in the options later.
+                    data["utilization_upload_pct"] = {"value": round(delta_sent * 8 / elapsed / 1_000_000_000 * 100, 3), "unit": "%", "source": "estimated from byte-counter delta / 1 Gbit/s reference"}
+                    data["utilization_download_pct"] = {"value": round(delta_received * 8 / elapsed / 1_000_000_000 * 100, 3), "unit": "%", "source": "estimated from byte-counter delta / 1 Gbit/s reference"}
+                self._previous_counters = (int(sent), int(received))
+                self._previous_time = now
+            data["_raw_attributes"] = raw
+            data["_available_fields"] = list(raw.keys())
+            if not raw:
+                raise UpdateFailed("Keine Daten von X_AVM-DE_WANFiber erhalten.")
+            return data
+        except ConfigEntryAuthFailed:
+            raise
+        except Exception as err:
+            raise UpdateFailed(f"GPON-Abfrage fehlgeschlagen: {err}") from err
