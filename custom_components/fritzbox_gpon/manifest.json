@@ -2,8 +2,8 @@
   "domain": "fritzbox_gpon",
   "name": "FRITZ!Box GPON",
   "version": "0.1.9",
-  "documentation": "https://github.com/mksp1996/fritzbox-gpon",
-  "dependencies": [],
-  "codeowners": [],
+  "documentation": "https://avm.de/service/schnittstellen/",
+  "config_flow": true,
+  "iot_class": "local_polling",
   "requirements": []
 }
