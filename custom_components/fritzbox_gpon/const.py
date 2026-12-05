@@ -1,0 +1,5 @@
+DOMAIN = "fritzbox_gpon"
+CONF_HOST = "host"
+CONF_PORT = "port"
+CONF_USERNAME = "username"
+CONF_PASSWORD = "password"
