@@ -1,5 +1,5 @@
 from homeassistant.components.sensor import SensorEntity
-from homeassistant.const import UnitOfInformation
+from homeassistant.const import UnitOfDataRate, UnitOfInformation
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN
@@ -27,8 +27,8 @@ SENSORS = {
     "packet_errors_sent": ("Glasfaser Paketfehler gesendet", "mdi:alert-circle-outline", "total_increasing", "packets"),
     "packet_errors_received": ("Glasfaser Paketfehler empfangen", "mdi:alert-circle-outline", "total_increasing", "packets"),
     "packets_multicast": ("Glasfaser Multicast-Pakete", "mdi:lan", "total_increasing", "packets"),
-    "connection_rate_down": ("Glasfaser Verbindungsrate Download", "mdi:download", "measurement", "bit/s"),
-    "connection_rate_up": ("Glasfaser Verbindungsrate Upload", "mdi:upload", "measurement", "bit/s"),
+    "connection_rate_down": ("Glasfaser Verbindungsrate Download", "mdi:download", "measurement", "Gbit/s"),
+    "connection_rate_up": ("Glasfaser Verbindungsrate Upload", "mdi:upload", "measurement", "Gbit/s"),
     "best_train_state": ("Glasfaser Trainingsstatus", "mdi:check-network-outline", None, None),
     "resyncs": ("Glasfaser Resynchronisierungen", "mdi:sync-alert", "total_increasing", "resyncs"),
     "minutes_in_showtime": ("Glasfaser Showtime-Dauer", "mdi:timer-outline", "total_increasing", "min"),
@@ -51,7 +51,11 @@ class GponSensor(CoordinatorEntity, SensorEntity):
         self.key = key
         self._attr_name, self._attr_icon, self._attr_state_class, unit = meta
         self._attr_unique_id = f"{entry.entry_id}_{key}"
-        self._attr_native_unit_of_measurement = UnitOfInformation.BYTES if unit == "B" else unit
+        self._attr_native_unit_of_measurement = (
+            UnitOfInformation.BYTES if unit == "B"
+            else UnitOfDataRate.GIGABITS_PER_SECOND if key in {"connection_rate_down", "connection_rate_up"}
+            else unit
+        )
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)},
             name="FRITZ!Box GPON", manufacturer="AVM", model="FRITZ!Box 5590 Fiber WANFiber")
     @property
@@ -60,7 +64,12 @@ class GponSensor(CoordinatorEntity, SensorEntity):
     @property
     def native_value(self):
         item = self.coordinator.data.get(self.key)
-        return item.get("value") if isinstance(item, dict) else None
+        if not isinstance(item, dict):
+            return None
+        value = item.get("value")
+        if self.key in {"connection_rate_down", "connection_rate_up"} and value is not None:
+            return value / 1_000_000
+        return value
     @property
     def extra_state_attributes(self):
         item = self.coordinator.data.get(self.key)
