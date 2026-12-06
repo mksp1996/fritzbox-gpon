@@ -10,8 +10,8 @@ Version 0.1.7 reads `http://<fritzbox>/api/v0/monitor/segment/0`, the internal e
 
 The endpoint is internal and undocumented; AVM may change it. The integration uses the web login challenge-response to obtain a temporary SID and sends it as `Authorization: AVM-SID ...`. If web login uses HTTPS only, or the endpoint/authentication changes, the utilization sensors may be unavailable; the existing TR-064 sensors continue independently.
 
-
 Version 0.1.8: ergänzt aussagekräftige Warnmeldungen für Fehler beim Login bzw. Abruf der internen Glasfaser-Monitor-API, damit die Ursache für nicht verfügbare Auslastungssensoren in den Home-Assistant-Protokollen sichtbar ist.
 
-
 Version 0.1.9: korrigiert die FRITZ!OS-Webanmeldung. Für PBKDF2 wird der von AVM dokumentierte Response-Wert `salt2$hash2` verwendet; der Legacy-Fallback nutzt MD5 statt SHA-256.
+
+Version 0.1.10: korrigiert die Einheitenanzeige der Glasfaser-Verbindungsraten. Download und Upload werden nun als 2,5 Gbit/s bzw. 1,25 Gbit/s statt als 2.500.000 bit/s bzw. 1.250.000 bit/s angezeigt.
