@@ -18,7 +18,7 @@ _LOGGER = logging.getLogger(__name__)
 LEGACY_DASHBOARD_URL = "fritzbox-gpon"
 PANEL_URL = "fritzbox-gpon-cockpit"
 PANEL_TITLE = "FRITZ!Box GPON"
-PANEL_ICON = "mdi:fiber-optic"
+PANEL_ICON = "mdi:ethernet"
 PANEL_STATIC_URL = "/fritzbox_gpon_panel"
 
 
@@ -79,7 +79,7 @@ async def _async_register_panel(hass: HomeAssistant, entry) -> None:
         frontend_url_path=PANEL_URL,
         sidebar_title=PANEL_TITLE,
         sidebar_icon=PANEL_ICON,
-        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.16",
+        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.17",
         config={
             "entities": entities,
             "device_name": "FRITZ!Box Fiber",
