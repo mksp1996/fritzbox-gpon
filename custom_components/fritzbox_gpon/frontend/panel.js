@@ -46,28 +46,23 @@ class FritzboxGponPanel extends HTMLElement {
  tile(k,t){return '<article class="metric '+t+'"><div class="mi">'+this.icon(META[k][1])+'</div><div><small>'+META[k][0]+'</small><strong>'+this.esc(this.val(k))+'</strong></div><i class="spark"></i></article>';}
  chart(keys){
   const ranges={"15m":15*60*1000,"1h":60*60*1000,"6h":6*60*60*1000,"24h":24*60*60*1000};
-  const all=keys.map(k=>{
-   const entity=this.entity(k),a=entity?.attributes?.history;
-   if(!Array.isArray(a))return [];
-   const values=a.map(Number).filter(Number.isFinite);
-   const interval=Number(entity?.attributes?.sample_interval_ms)||0;
-   const duration=ranges[this.chartRange];
-   const count=duration&&interval>0?Math.max(1,Math.ceil(duration/interval)):values.length;
-   return this.chartRange==="all"?values:values.slice(-count);
+  const cutoff=ranges[this.chartRange]?Date.now()-ranges[this.chartRange]:0;
+  const series=keys.map(k=>{
+   const entity=this.entity(k),values=entity?.attributes?.history||[],timestamps=entity?.attributes?.history_timestamps||[];
+   return values.map((value,index)=>({time:Number(timestamps[index]),value:Number(value)}))
+    .filter(point=>Number.isFinite(point.value)&&(!cutoff||!Number.isFinite(point.time)||point.time>=cutoff));
   });
-  const first=this.entity(keys[0]);
-  const available=all.some(a=>a.length);
   const selector='<div class="chart-toolbar"><span>Zeitraum</span><select id="chart-range" aria-label="Diagramm-Zeitraum"><option value="15m" '+(this.chartRange==="15m"?"selected":"")+'>15 Minuten</option><option value="1h" '+(this.chartRange==="1h"?"selected":"")+'>1 Stunde</option><option value="6h" '+(this.chartRange==="6h"?"selected":"")+'>6 Stunden</option><option value="24h" '+(this.chartRange==="24h"?"selected":"")+'>24 Stunden</option><option value="all" '+(this.chartRange==="all"?"selected":"")+'>Gesamter Verlauf</option></select></div>';
-  if(!available)return selector+'<div class="empty">Verlaufswerte werden geladen oder sind nicht verfügbar.</div>';
-  const maxValue=Math.max(1,...all.flat());
-  const axisMax=Math.max(1,Math.ceil(maxValue/5)*5);
+  if(!series.some(values=>values.length))return selector+'<div class="empty">Verlaufswerte werden gesammelt oder sind nicht verfügbar.</div>';
+  const points=series.flat(),maxValue=Math.max(1,...points.map(point=>point.value)),axisMax=Math.max(1,Math.ceil(maxValue/5)*5);
+  const times=points.map(point=>point.time).filter(Number.isFinite),minTime=times.length?Math.min(...times):0,maxTime=times.length?Math.max(...times):0;
   const height=152,bottom=164,width=690;
   const labels=[4,3,2,1,0].map(i=>'<span>'+new Intl.NumberFormat("de-DE",{maximumFractionDigits:1}).format(axisMax*i/4)+' %</span>').join("");
   const grid=[0,1,2,3,4].map(i=>{const y=bottom-i*height/4;return '<line x1="0" y1="'+y+'" x2="'+width+'" y2="'+y+'" stroke="#e8edf3" stroke-width="1"/>';}).join("");
-  const lines=all.map((a,i)=>{
-   if(!a.length)return "";
-   const points=a.map((v,j)=>{const x=j*width/Math.max(1,a.length-1);const y=bottom-(Math.max(0,Math.min(axisMax,v))/axisMax)*height;return x.toFixed(1)+","+y.toFixed(1);}).join(" ");
-   return '<polyline fill="none" stroke="'+(i?"#10b981":"#0877d9")+'" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="'+points+'"/>';
+  const lines=series.map((values,index)=>{
+   if(!values.length)return "";
+   const coords=values.map((point,i)=>{const x=Number.isFinite(point.time)&&maxTime>minTime?(point.time-minTime)/(maxTime-minTime)*width:i*width/Math.max(1,values.length-1);const y=bottom-(Math.max(0,Math.min(axisMax,point.value))/axisMax)*height;return x.toFixed(1)+","+y.toFixed(1);}).join(" ");
+   return '<polyline fill="none" stroke="'+(index?"#10b981":"#0877d9")+'" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="'+coords+'"/>';
   }).join("");
   return selector+'<div class="chart-layout"><div class="y-axis">'+labels+'</div><svg class="chart" viewBox="0 0 '+width+' 180" preserveAspectRatio="none">'+grid+lines+'</svg></div>';
  }
