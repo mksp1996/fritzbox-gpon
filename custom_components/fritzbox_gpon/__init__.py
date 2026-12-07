@@ -40,28 +40,32 @@ def _get_panel_entities(hass: HomeAssistant, entry) -> dict[str, str]:
 
 
 async def _async_remove_legacy_dashboard(hass: HomeAssistant) -> None:
-    """Remove the integration's former Lovelace dashboard at its old URL."""
+    """Remove any former Lovelace dashboard occupying the legacy URL."""
     dashboards = DashboardsCollection(hass)
     await dashboards.async_load()
-    legacy = next(
-        (
-            item for item in dashboards.async_items()
-            if item.get("url_path") == LEGACY_DASHBOARD_URL
-            and item.get("title") == PANEL_TITLE
-        ),
-        None,
-    )
-    if legacy is None:
-        return
+    legacy_items = [
+        item for item in dashboards.async_items()
+        if item.get("url_path") == LEGACY_DASHBOARD_URL
+    ]
 
+    # Remove the old frontend panel even if its dashboard title was customized.
     frontend.async_remove_panel(hass, LEGACY_DASHBOARD_URL, warn_if_unknown=False)
+
     lovelace_data = hass.data.get(LOVELACE_DATA)
     if lovelace_data is not None:
         old_storage = lovelace_data.dashboards.pop(LEGACY_DASHBOARD_URL, None)
         if old_storage is not None:
-            await old_storage.async_delete()
-    await dashboards.async_delete_item(legacy["id"])
-    _LOGGER.info("Altes FRITZ!Box-GPON-Lovelace-Dashboard entfernt.")
+            try:
+                await old_storage.async_delete()
+            except (AttributeError, HomeAssistantError):
+                _LOGGER.debug("Alte Lovelace-Speicherung war bereits entfernt.")
+
+    for item in legacy_items:
+        try:
+            await dashboards.async_delete_item(item["id"])
+            _LOGGER.info("Altes Lovelace-Dashboard unter /%s entfernt.", LEGACY_DASHBOARD_URL)
+        except HomeAssistantError:
+            _LOGGER.exception("Altes GPON-Lovelace-Dashboard konnte nicht entfernt werden.")
 
 
 async def _async_register_panel(hass: HomeAssistant, entry) -> None:
@@ -84,7 +88,7 @@ async def _async_register_panel(hass: HomeAssistant, entry) -> None:
         frontend_url_path=PANEL_URL,
         sidebar_title=PANEL_TITLE,
         sidebar_icon=PANEL_ICON,
-        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.15",
+        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.16",
         config={
             "entities": entities,
             "device_name": "FRITZ!Box Fiber",
@@ -94,7 +98,8 @@ async def _async_register_panel(hass: HomeAssistant, entry) -> None:
     )
     panel_data["_panel_registered"] = True
     _LOGGER.info(
-        "Eigenständiges FRITZ!Box-GPON-Cockpit registriert (%d Sensoren).",
+        "Eigenständiges FRITZ!Box-GPON-Cockpit unter /%s registriert (%d Sensoren).",
+        PANEL_URL,
         len(entities),
     )
 
