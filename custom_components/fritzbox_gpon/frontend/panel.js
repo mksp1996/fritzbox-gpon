@@ -35,7 +35,7 @@ const ICONS={
 };
 class FritzboxGponPanel extends HTMLElement {
  constructor(){super();this.attachShadow({mode:"open"});this.tab="overview";this.chartRange="1h";}
- set hass(v){this._hass=v;this.render();}
+ set hass(v){this._hass=v;if(this.shadowRoot?.activeElement?.id==="chart-range")return;this.render();}
  set panel(v){this._panel=v;this.render();}
  set narrow(v){this._narrow=v;this.render();}
  icon(n){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+(ICONS[n]||ICONS.activity)+'</svg>';}
