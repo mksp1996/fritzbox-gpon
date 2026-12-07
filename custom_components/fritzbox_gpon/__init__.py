@@ -8,7 +8,6 @@ from homeassistant.components.lovelace import LOVELACE_DATA
 from homeassistant.components.lovelace.dashboard import DashboardsCollection, LovelaceStorage
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import collection
 from .const import DOMAIN, PLATFORMS
 from .coordinator import GponCoordinator
 
