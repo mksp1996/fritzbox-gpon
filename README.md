@@ -38,3 +38,5 @@ Der Endpunkt ist intern und undokumentiert; AVM kann ihn ändern. Die Integratio
 - **0.1.22:** Speichert Glasfaser-Auslastungsmessungen dauerhaft (bis zu sieben Tage) und versieht sie mit Zeitstempeln. Die Diagramm-Zeiträume filtern nun echte Messpunkte statt nur den kurzen FRITZ!OS-Puffer umzubenennen. Bereits vorhandene FRITZ!OS-Verlaufsdaten werden als Startbestand übernommen; längere Zeiträume wachsen ab Installation durch laufende Messungen.
 
 - **0.1.23:** Richtet die X-Achse des Auslastungsdiagramms am ausgewählten Zeitfenster aus. Bei noch unvollständiger Historie wird der vorhandene Verlauf im korrekten zeitlichen Abschnitt angezeigt, statt auf die gesamte Diagrammbreite gestreckt zu werden.
+
+- **0.1.24:** Nimmt die fehlerhafte X-Achsen-Änderung aus 0.1.23 zurück und stellt die vorherige Diagrammdarstellung wieder her. Die dauerhafte Verlaufsspeicherung und Zeitraum-Auswahl bleiben erhalten.
