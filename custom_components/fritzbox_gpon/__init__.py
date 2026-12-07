@@ -6,6 +6,8 @@ from pathlib import Path
 
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
+from homeassistant.components.lovelace import LOVELACE_DATA
+from homeassistant.components.lovelace.dashboard import DashboardsCollection
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
@@ -13,9 +15,10 @@ from .const import DOMAIN, PLATFORMS
 from .coordinator import GponCoordinator
 
 _LOGGER = logging.getLogger(__name__)
-PANEL_URL = "fritzbox-gpon"
+LEGACY_DASHBOARD_URL = "fritzbox-gpon"
+PANEL_URL = "fritzbox-gpon-cockpit"
 PANEL_TITLE = "FRITZ!Box GPON"
-PANEL_ICON = "mdi:ethernet"
+PANEL_ICON = "mdi:fiber-optic"
 PANEL_STATIC_URL = "/fritzbox_gpon_panel"
 
 
@@ -24,24 +27,47 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
 
 def _get_panel_entities(hass: HomeAssistant, entry) -> dict[str, str]:
-    """Resolve this config entry's actual sensor entity IDs from the registry."""
+    """Resolve the config entry's actual sensor entity IDs from the registry."""
     registry = er.async_get(hass)
     prefix = f"{entry.entry_id}_"
     return {
         item.unique_id[len(prefix):]: item.entity_id
         for item in er.async_entries_for_config_entry(registry, entry.entry_id)
-        if item.platform == DOMAIN and item.domain == "sensor" and item.unique_id.startswith(prefix)
+        if item.platform == DOMAIN
+        and item.domain == "sensor"
+        and item.unique_id.startswith(prefix)
     }
+
+
+async def _async_remove_legacy_dashboard(hass: HomeAssistant) -> None:
+    """Remove the integration's former Lovelace dashboard at its old URL."""
+    dashboards = DashboardsCollection(hass)
+    await dashboards.async_load()
+    legacy = next(
+        (
+            item for item in dashboards.async_items()
+            if item.get("url_path") == LEGACY_DASHBOARD_URL
+            and item.get("title") == PANEL_TITLE
+        ),
+        None,
+    )
+    if legacy is None:
+        return
+
+    frontend.async_remove_panel(hass, LEGACY_DASHBOARD_URL, warn_if_unknown=False)
+    lovelace_data = hass.data.get(LOVELACE_DATA)
+    if lovelace_data is not None:
+        old_storage = lovelace_data.dashboards.pop(LEGACY_DASHBOARD_URL, None)
+        if old_storage is not None:
+            await old_storage.async_delete()
+    await dashboards.async_delete_item(legacy["id"])
+    _LOGGER.info("Altes FRITZ!Box-GPON-Lovelace-Dashboard entfernt.")
 
 
 async def _async_register_panel(hass: HomeAssistant, entry) -> None:
     """Serve and register the standalone FRITZ!Box-style frontend."""
     panel_data = hass.data.setdefault(DOMAIN, {})
     entities = _get_panel_entities(hass, entry)
-    config = {
-        "entities": entities,
-        "device_name": "FRITZ!Box Fiber",
-    }
 
     if not panel_data.get("_panel_static_registered"):
         frontend_dir = Path(__file__).parent / "frontend"
@@ -50,19 +76,27 @@ async def _async_register_panel(hass: HomeAssistant, entry) -> None:
         )
         panel_data["_panel_static_registered"] = True
 
+    await _async_remove_legacy_dashboard(hass)
+
     await panel_custom.async_register_panel(
         hass,
         webcomponent_name="fritzbox-gpon-panel",
         frontend_url_path=PANEL_URL,
         sidebar_title=PANEL_TITLE,
         sidebar_icon=PANEL_ICON,
-        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.14",
-        config=config,
+        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.15",
+        config={
+            "entities": entities,
+            "device_name": "FRITZ!Box Fiber",
+        },
         require_admin=False,
         embed_iframe=False,
     )
     panel_data["_panel_registered"] = True
-    _LOGGER.info("Eigenständiges FRITZ!Box-GPON-Panel registriert (%d Sensoren).", len(entities))
+    _LOGGER.info(
+        "Eigenständiges FRITZ!Box-GPON-Cockpit registriert (%d Sensoren).",
+        len(entities),
+    )
 
 
 async def async_setup_entry(hass: HomeAssistant, entry) -> bool:
