@@ -22,4 +22,5 @@ Der Endpunkt ist intern und undokumentiert; AVM kann ihn ändern. Die Integratio
 - **0.1.11:** Ergänzt die frühere Lovelace-Dashboard-Vorlage.
 - **0.1.12:** Erstellt das bisherige Lovelace-Dashboard automatisch.
 - **0.1.13:** Ermittelt die tatsächlichen Entity-IDs dynamisch aus der Home-Assistant-Entity-Registry.
-- **0.1.14:** Ersetzt das Lovelace-Dashboard durch ein eigenständiges FRITZ!Box-artiges GPON-Cockpit als Custom Panel mit eigener Navigation, responsivem Design und Live-Sensorwerten.
+- **0.1.14:** Ergänzt das eigenständige FRITZ!Box-artige GPON-Cockpit als Custom Panel.
+- **0.1.15:** Behebt die Kollision zwischen altem Lovelace-Dashboard und neuem Custom Panel. Das alte Integrations-Dashboard wird entfernt; das eigenständige Cockpit erhält den eindeutigen Pfad `/fritzbox-gpon-cockpit`.
