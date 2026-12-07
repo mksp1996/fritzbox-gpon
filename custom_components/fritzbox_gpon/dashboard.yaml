@@ -13,12 +13,12 @@ views:
         square: false
         cards:
           - type: tile
-            entity: sensor.fritzbox_gpon_glasfaser_verbindungsrate_download
+            entity: gpon:connection_rate_down
             name: Download
             icon: mdi:download
             color: blue
           - type: tile
-            entity: sensor.fritzbox_gpon_glasfaser_verbindungsrate_upload
+            entity: gpon:connection_rate_up
             name: Upload
             icon: mdi:upload
             color: cyan
@@ -28,20 +28,18 @@ views:
       - type: history-graph
         title: Gesamtauslastung
         hours_to_show: 24
-        refresh_interval: 60
         entities:
-          - entity: sensor.fritzbox_gpon_glasfaser_gesamtauslastung_download
+          - entity: gpon:utilization_total_download_pct
             name: Download
-          - entity: sensor.fritzbox_gpon_glasfaser_gesamtauslastung_upload
+          - entity: gpon:utilization_total_upload_pct
             name: Upload
       - type: history-graph
         title: Eigener Anteil
         hours_to_show: 24
-        refresh_interval: 60
         entities:
-          - entity: sensor.fritzbox_gpon_eigener_glasfaser_anteil_download
+          - entity: gpon:utilization_own_download_pct
             name: Download
-          - entity: sensor.fritzbox_gpon_eigener_glasfaser_anteil_upload
+          - entity: gpon:utilization_own_upload_pct
             name: Upload
       - type: heading
         heading: Optische Signalwerte
@@ -49,17 +47,17 @@ views:
       - type: entities
         show_header_toggle: false
         entities:
-          - entity: sensor.fritzbox_gpon_optische_empfangsleistung_rx
+          - entity: gpon:rx_power
             name: Empfangsleistung (RX)
-          - entity: sensor.fritzbox_gpon_optische_sendeleistung_tx
+          - entity: gpon:tx_power
             name: Sendeleistung (TX)
-          - entity: sensor.fritzbox_gpon_rx_grenzwert_minimum
+          - entity: gpon:rx_power_min
             name: RX-Grenzwert Minimum
-          - entity: sensor.fritzbox_gpon_rx_grenzwert_maximum
+          - entity: gpon:rx_power_max
             name: RX-Grenzwert Maximum
-          - entity: sensor.fritzbox_gpon_tx_grenzwert_minimum
+          - entity: gpon:tx_power_min
             name: TX-Grenzwert Minimum
-          - entity: sensor.fritzbox_gpon_tx_grenzwert_maximum
+          - entity: gpon:tx_power_max
             name: TX-Grenzwert Maximum
       - type: heading
         heading: GPON- und SFP-Informationen
@@ -67,25 +65,25 @@ views:
       - type: entities
         show_header_toggle: false
         entities:
-          - entity: sensor.fritzbox_gpon_glasfasermodus
+          - entity: gpon:fiber_mode
             name: Glasfasermodus
-          - entity: sensor.fritzbox_gpon_sfp_hersteller
+          - entity: gpon:module_manufacturer
             name: SFP-Hersteller
-          - entity: sensor.fritzbox_gpon_sfp_typ
+          - entity: gpon:module_type
             name: SFP-Typ
-          - entity: sensor.fritzbox_gpon_sfp_seriennummer
+          - entity: gpon:module_serial_number
             name: SFP-Seriennummer
-          - entity: sensor.fritzbox_gpon_gpon_seriennummer
+          - entity: gpon:gpon_serial
             name: GPON-Seriennummer
-          - entity: sensor.fritzbox_gpon_onu_id
+          - entity: gpon:onu_id
             name: ONU-ID
-          - entity: sensor.fritzbox_gpon_uni_typ
+          - entity: gpon:uni_type
             name: UNI-Typ
-          - entity: sensor.fritzbox_gpon_tx_wellenlaenge
+          - entity: gpon:tx_wavelength
             name: TX-Wellenlänge
-          - entity: sensor.fritzbox_gpon_gem_port_anzahl
+          - entity: gpon:gem_port_count
             name: GEM-Port-Anzahl
-          - entity: sensor.fritzbox_gpon_glasfaser_trainingsstatus
+          - entity: gpon:best_train_state
             name: Trainingsstatus
       - type: heading
         heading: Datenverkehr und Stabilität
@@ -95,32 +93,32 @@ views:
         square: false
         cards:
           - type: tile
-            entity: sensor.fritzbox_gpon_aktueller_glasfaser_download_durchsatz
+            entity: gpon:traffic_download_bps
             name: Aktueller Download
             icon: mdi:download-network
           - type: tile
-            entity: sensor.fritzbox_gpon_aktueller_glasfaser_upload_durchsatz
+            entity: gpon:traffic_upload_bps
             name: Aktueller Upload
             icon: mdi:upload-network
           - type: tile
-            entity: sensor.fritzbox_gpon_glasfaser_resynchronisierungen
+            entity: gpon:resyncs
             name: Resyncs
             icon: mdi:sync
           - type: tile
-            entity: sensor.fritzbox_gpon_glasfaser_showtime_dauer
+            entity: gpon:minutes_in_showtime
             name: Showtime-Dauer
             icon: mdi:timer-outline
       - type: entities
         title: Paketstatistik
         show_header_toggle: false
         entities:
-          - entity: sensor.fritzbox_gpon_glasfaser_pakete_gesendet
+          - entity: gpon:packets_sent
             name: Pakete gesendet
-          - entity: sensor.fritzbox_gpon_glasfaser_pakete_empfangen
+          - entity: gpon:packets_received
             name: Pakete empfangen
-          - entity: sensor.fritzbox_gpon_glasfaser_paketfehler_gesendet
+          - entity: gpon:packet_errors_sent
             name: Paketfehler gesendet
-          - entity: sensor.fritzbox_gpon_glasfaser_paketfehler_empfangen
+          - entity: gpon:packet_errors_received
             name: Paketfehler empfangen
-          - entity: sensor.fritzbox_gpon_glasfaser_multicast_pakete
+          - entity: gpon:packets_multicast
             name: Multicast-Pakete
