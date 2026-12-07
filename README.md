@@ -28,3 +28,5 @@ Der Endpunkt ist intern und undokumentiert; AVM kann ihn ändern. Die Integratio
 - **0.1.17:** Ergänzt ein Netzwerk-Symbol für den Seitenleisteneintrag und versieht das Glasfaser-Auslastungsdiagramm mit einer dynamischen Prozentachse, Gitternetzlinien und farblich passender Legende.
 
 - **0.1.18:** Verbessert die Lesbarkeit der Prozentachse im Glasfaser-Auslastungsdiagramm auf Smartphones und schmalen Displays, indem die Beschriftung außerhalb des SVG-Diagramms als eigene Skala dargestellt wird.
+
+- **0.1.19:** Ergänzt ein dunkles Farbschema, das automatisch der Hell-/Dunkel-Einstellung des Betriebssystems bzw. Browsers folgt.
