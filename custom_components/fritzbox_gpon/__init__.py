@@ -6,7 +6,6 @@ from pathlib import Path
 
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.components.lovelace import LOVELACE_DATA
 from homeassistant.components.lovelace.dashboard import DashboardsCollection
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -51,15 +50,6 @@ async def _async_remove_legacy_dashboard(hass: HomeAssistant) -> None:
 
     # Remove the old frontend panel even if its dashboard title was customized.
     frontend.async_remove_panel(hass, LEGACY_DASHBOARD_URL, warn_if_unknown=False)
-
-    lovelace_data = hass.data.get(LOVELACE_DATA)
-    if lovelace_data is not None:
-        old_storage = lovelace_data.dashboards.pop(LEGACY_DASHBOARD_URL, None)
-        if old_storage is not None:
-            try:
-                await old_storage.async_delete()
-            except (AttributeError, HomeAssistantError):
-                _LOGGER.debug("Alte Lovelace-Speicherung war bereits entfernt.")
 
     for item in legacy_items:
         try:
