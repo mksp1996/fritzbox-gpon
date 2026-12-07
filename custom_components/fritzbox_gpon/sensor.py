@@ -78,6 +78,7 @@ class GponSensor(CoordinatorEntity, SensorEntity):
             "raw_gpon_fields": self.coordinator.data.get("_raw_attributes", {}),
             "returned_fields": self.coordinator.data.get("_available_fields", []),
             "history": item.get("history") if isinstance(item, dict) else None,
+            "history_timestamps": item.get("history_timestamps") if isinstance(item, dict) else None,
             "sample_interval_ms": item.get("sample_interval_ms") if isinstance(item, dict) else None,
             "last_sample_time": item.get("last_sample_time") if isinstance(item, dict) else None,
         }
