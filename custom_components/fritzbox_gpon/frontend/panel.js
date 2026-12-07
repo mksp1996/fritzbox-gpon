@@ -1,0 +1,71 @@
+const META = {
+ connection_rate_down:["Download","download"],connection_rate_up:["Upload","upload"],
+ rx_power:["RX-Leistung","target"],tx_power:["TX-Leistung","target"],
+ rx_power_min:["RX Minimum","activity"],rx_power_max:["RX Maximum","activity"],
+ tx_power_min:["TX Minimum","activity"],tx_power_max:["TX Maximum","activity"],
+ fiber_mode:["Glasfasermodus","wifi"],best_train_state:["Trainingsstatus","layers"],
+ minutes_in_showtime:["Showtime","timer"],module_manufacturer:["Hersteller","factory"],
+ module_type:["Modultyp","cpu"],module_serial_number:["SFP-Seriennummer","barcode"],
+ gpon_serial:["GPON-Seriennummer","barcode"],onu_id:["ONU-ID","user"],uni_type:["UNI-Typ","network"],
+ tx_wavelength:["Wellenlänge","activity"],gem_port_count:["GEM Ports","layers"],
+ traffic_download_bps:["Aktueller Download","download"],traffic_upload_bps:["Aktueller Upload","upload"],
+ packets_received:["Empfangene Pakete","layers"],packets_sent:["Gesendete Pakete","layers"],
+ packet_errors_received:["Empfangsfehler","alert"],packet_errors_sent:["Sendefehler","alert"],
+ packets_multicast:["Multicast-Pakete","network"],resyncs:["Resyncs","refresh"],
+ bytes_received:["Bytes empfangen","download"],bytes_sent:["Bytes gesendet","upload"],
+ utilization_total_download_pct:["Gesamt Download","chart"],utilization_total_upload_pct:["Gesamt Upload","chart"],
+ utilization_own_download_pct:["Eigener Anteil Download","chart"],utilization_own_upload_pct:["Eigener Anteil Upload","chart"]
+};
+const ICONS={
+ download:'<path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/>',
+ upload:'<path d="M12 21V9m-5 5 5-5 5 5M4 4h16"/>',
+ target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>',
+ activity:'<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+ wifi:'<path d="M3 9a14 14 0 0 1 18 0M6 12a9 9 0 0 1 12 0m-9 3a4 4 0 0 1 6 0"/>',
+ layers:'<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5"/>',
+ timer:'<circle cx="12" cy="13" r="8"/><path d="M12 13V8m-3-7h6"/>',
+ factory:'<path d="M3 21V8l6 4V8l6 4V4h6v17H3Z"/>',
+ cpu:'<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 1v4m6-4v4M9 19v4m6-4v4"/>',
+ barcode:'<path d="M4 5v14m4-14v14m3-14v14m4-14v14m2-14v14m3-14v14"/>',
+ user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+ network:'<circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="m11 7-5 10m7-10 5 10M7 19h10"/>',
+ alert:'<path d="m12 3 10 18H2L12 3Zm0 6v5m0 3h.01"/>',
+ refresh:'<path d="M20 7v5h-5M4 17v-5h5m-4-3a8 8 0 0 1 13-3l2 1m-16 8-2 2"/>',
+ chart:'<path d="M3 3v18h18M7 14l4-4 4 3 6-7"/>'
+};
+class FritzboxGponPanel extends HTMLElement {
+ constructor(){super();this.attachShadow({mode:"open"});this.tab="overview";}
+ set hass(v){this._hass=v;this.render();}
+ set panel(v){this._panel=v;this.render();}
+ set narrow(v){this._narrow=v;this.render();}
+ icon(n){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+(ICONS[n]||ICONS.activity)+'</svg>';}
+ entity(k){const id=this._panel&&this._panel.config&&this._panel.config.entities&&this._panel.config.entities[k];return id&&this._hass&&this._hass.states[id];}
+ val(k){const s=this.entity(k);if(!s||s.state==="unknown"||s.state==="unavailable")return "—";const n=Number(s.state),u=s.attributes.unit_of_measurement||"";return Number.isFinite(n)?new Intl.NumberFormat("de-DE",{maximumFractionDigits:Math.abs(n)<10?2:1}).format(n)+(u?" "+u:""):s.state;}
+ esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+ row(k){if(!this.entity(k))return "";return '<div class="row"><span>'+this.esc(META[k][0])+'</span><b>'+this.esc(this.val(k))+'</b></div>';}
+ tile(k,t){return '<article class="metric '+t+'"><div class="mi">'+this.icon(META[k][1])+'</div><div><small>'+META[k][0]+'</small><strong>'+this.esc(this.val(k))+'</strong></div><i class="spark"></i></article>';}
+ chart(keys){const all=keys.map(k=>{const a=this.entity(k)?.attributes?.history;return Array.isArray(a)?a.map(Number).filter(Number.isFinite):[]});if(!all.some(a=>a.length))return '<div class="empty">Verlaufswerte werden geladen oder sind nicht verfügbar.</div>';const max=Math.max(1,...all.flat()),min=Math.min(0,...all.flat());const lines=all.map((a,i)=>{if(!a.length)return "";const pts=a.map((v,j)=>(j*740/Math.max(1,a.length-1)).toFixed(1)+','+(165-(v-min)/(max-min||1)*150).toFixed(1)).join(" ");return '<polyline fill="none" stroke="'+(i?"#10b981":"#0877d9")+'" stroke-width="3" stroke-linecap="round" points="'+pts+'"/>';}).join("");return '<svg class="chart" viewBox="0 0 760 180" preserveAspectRatio="none">'+lines+'</svg>';}
+ section(title,ico,body){return '<article class="card"><h2>'+this.icon(ico)+title+'</h2>'+body+'</article>';}
+ overview(){
+ const optical=["rx_power","tx_power","rx_power_min","rx_power_max","tx_power_min","tx_power_max"].map(k=>this.row(k)).join("");
+ const gpon=["module_manufacturer","module_type","gpon_serial","onu_id","tx_wavelength","gem_port_count","fiber_mode","best_train_state","minutes_in_showtime"].map(k=>this.row(k)).join("");
+ const traffic=["traffic_download_bps","traffic_upload_bps","packets_received","packets_sent","packet_errors_received","resyncs"].map(k=>'<div class="stat"><small>'+META[k][0]+'</small><b>'+this.esc(this.val(k))+'</b></div>').join("");
+ return '<div class="metrics">'+this.tile("connection_rate_down","blue")+this.tile("connection_rate_up","green")+this.tile("rx_power","blue")+this.tile("tx_power","green")+'</div>'+
+ '<div class="grid"><div>'+this.section("Glasfaser-Auslastung","chart",this.chart(["utilization_total_download_pct","utilization_total_upload_pct"])+'<div class="legend"><span>● Gesamt Download</span><span>● Gesamt Upload</span></div>')+'</div><div>'+this.section("Verbindung","network",this.row("fiber_mode")+this.row("best_train_state")+this.row("minutes_in_showtime"))+'</div></div>'+
+ '<div class="grid two"><div>'+this.section("Optische Signalwerte","activity",'<div class="two">'+optical+'</div>')+'</div><div>'+this.section("GPON / SFP Informationen","cpu",'<div class="two">'+gpon+'</div>')+'</div></div>'+
+ this.section("Datenverkehr & Fehler","refresh",'<div class="stats">'+traffic+'</div>');
+ }
+ detail(tab){const groups={optics:["rx_power","tx_power","rx_power_min","rx_power_max","tx_power_min","tx_power_max"],gpon:["fiber_mode","best_train_state","module_manufacturer","module_type","module_serial_number","gpon_serial","onu_id","uni_type","tx_wavelength","gem_port_count","minutes_in_showtime"],stats:["traffic_download_bps","traffic_upload_bps","bytes_received","bytes_sent","packets_received","packets_sent","packet_errors_received","packet_errors_sent","packets_multicast","resyncs"]};const title={optics:"Optische Signalwerte",gpon:"GPON / SFP Informationen",stats:"Statistik"}[tab];return this.section(title,tab==="optics"?"activity":tab==="gpon"?"cpu":"chart",(groups[tab]||[]).map(k=>this.row(k)).join("")||'<p class="empty">Keine passenden Sensoren verfügbar.</p>');}
+ render(){
+ if(!this._hass||!this.shadowRoot)return;
+ const ids=Object.values(this._panel?.config?.entities||{}),found=ids.filter(id=>this._hass.states[id]&&!["unknown","unavailable"].includes(this._hass.states[id].state)).length;
+ const tabs=[["overview","Übersicht","network"],["optics","Optik","activity"],["gpon","GPON","cpu"],["stats","Statistik","chart"]];
+ const body=this.tab==="overview"?this.overview():this.detail(this.tab);
+ this.shadowRoot.innerHTML='<style>'+
+ ':host{display:block;min-height:100%;background:#f3f6fa;color:#17263a;font-family:Roboto,"Segoe UI",sans-serif}*{box-sizing:border-box}.shell{max-width:1700px;margin:auto;padding:22px 28px 36px}.top{display:flex;align-items:center;gap:15px;padding:4px 4px 20px;border-bottom:1px solid #dce5ef}.brand{width:55px;height:55px;border-radius:16px;background:linear-gradient(145deg,#22b7aa,#087d8d);display:grid;place-items:center;color:white}.brand svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.8}.name{font-size:24px;font-weight:750}.model{color:#66758a;font-size:13px;margin-top:3px}.status{margin-left:10px;color:'+(found?"#16733c":"#a16b12")+';font-weight:650}.status:before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:'+(found?"#22a447":"#e4a126")+';margin-right:8px}.count{margin-left:auto;color:#68778a;font-size:13px}.refresh{border:0;background:#e8eef5;border-radius:10px;padding:10px;cursor:pointer;color:#34465c}.refresh svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2}nav{display:flex;gap:8px;padding:12px 0 18px;border-bottom:1px solid #dce5ef;overflow:auto}nav button{border:0;background:transparent;color:#536176;padding:12px 18px;border-radius:12px;font-size:15px;font-weight:650;cursor:pointer;white-space:nowrap}nav button.active{background:#e2f1ff;color:#0875cc;box-shadow:inset 0 -3px #0875cc}svg{width:20px;height:20px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:2;margin-right:8px}.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:20px 0}.metric,.card{background:white;border:1px solid #dfe7f0;border-radius:19px;box-shadow:0 3px 12px #253c5510}.metric{min-height:105px;padding:17px;display:flex;align-items:center;gap:13px;position:relative;overflow:hidden}.mi{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#e4f4ff;color:#0877d9;flex:none}.mi svg{width:24px;height:24px}.green .mi{background:#e1faf2;color:#0b9e75}.metric small{display:block;color:#58677b;font-size:13px;margin-bottom:7px}.metric strong{font-size:23px;white-space:nowrap}.spark{position:absolute;width:35%;height:28px;right:0;bottom:0;border-bottom:3px solid #0877d9;border-radius:70% 0 0 0;opacity:.5}.green .spark{border-color:#10b981}.grid{display:grid;grid-template-columns:1.5fr 1fr;gap:14px;margin-bottom:14px}.grid.two{grid-template-columns:1fr 1fr}.card{padding:20px;min-width:0}h2{font-size:19px;margin:0 0 16px;font-weight:720}h2 svg{color:#53677f}.chart{width:100%;height:170px;display:block}.empty{height:150px;display:grid;place-items:center;color:#8794a5;font-size:14px}.legend{display:flex;gap:20px;color:#617086;font-size:12px;margin-top:8px}.row{display:flex;justify-content:space-between;gap:12px;padding:10px 2px;border-bottom:1px solid #edf1f5;font-size:13px}.row:last-child{border:0}.row span{color:#5d6c80}.row b{text-align:right;overflow-wrap:anywhere}.two{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}.stats{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}.stat{padding:8px;border-right:1px solid #e6ecf2;display:grid;gap:8px;min-width:0}.stat small{font-size:12px;color:#637187}.stat b{font-size:17px;overflow-wrap:anywhere}.detail{margin-top:20px}@media(max-width:1000px){.metrics{grid-template-columns:repeat(2,1fr)}.grid,.grid.two{grid-template-columns:1fr}.stats{grid-template-columns:repeat(3,1fr)}}@media(max-width:600px){.shell{padding:12px}.name{font-size:18px}.brand{width:42px;height:42px}.count{display:none}.status{margin-left:auto;font-size:12px}.metric{padding:11px;gap:8px;min-height:85px}.mi{width:34px;height:34px}.metric strong{font-size:17px}.metric small{font-size:11px}.card{padding:15px}h2{font-size:16px}.stats{grid-template-columns:repeat(2,1fr)}}'+
+ '</style><div class="shell"><header class="top"><div class="brand">'+this.icon("activity")+'</div><div><div class="name">FRITZ!Box GPON</div><div class="model">'+this.esc(this._panel?.config?.device_name||"FRITZ!Box Fiber")+'</div></div><div class="status">'+(found?"Verbunden":"Warte auf Sensoren")+'</div><div class="count">'+found+" / "+ids.length+" Sensoren verfügbar"+'</div><button class="refresh" title="Aktualisieren">'+this.icon("refresh")+'</button></header><nav>'+tabs.map(t=>'<button data-tab="'+t[0]+'" class="'+(this.tab===t[0]?"active":"")+'">'+this.icon(t[2])+t[1]+'</button>').join("")+'</nav><main class="detail">'+body+'</main></div>';
+ this.shadowRoot.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{this.tab=b.dataset.tab;this.render();}));
+ this.shadowRoot.querySelector(".refresh")?.addEventListener("click",()=>{if(ids.length)this._hass.callService("homeassistant","update_entity",{entity_id:ids});});
+ }
+}
+if(!customElements.get("fritzbox-gpon-panel"))customElements.define("fritzbox-gpon-panel",FritzboxGponPanel);
