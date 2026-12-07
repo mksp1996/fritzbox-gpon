@@ -3,12 +3,13 @@ import logging
 import hashlib
 import json
 import xml.etree.ElementTree as ET
-from datetime import timedelta
+from datetime import timedelta, datetime, timezone
 from urllib.parse import urljoin
 import aiohttp
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.helpers.storage import Store
 from .const import DOMAIN, CONF_HOST, CONF_PORT, CONF_USERNAME, CONF_PASSWORD, CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
@@ -58,6 +59,9 @@ class GponCoordinator(DataUpdateCoordinator):
         self.timeout = aiohttp.ClientTimeout(total=15)
         self._previous_counters = None
         self._previous_time = None
+        self._utilization_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_utilization_history")
+        self._utilization_history = None
+        self._utilization_last_sample = None
         self.web_base_url = f"http://{self.host}"
         super().__init__(hass, _LOGGER, name=DOMAIN,
             update_interval=timedelta(seconds=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)))
@@ -170,6 +174,35 @@ class GponCoordinator(DataUpdateCoordinator):
             _LOGGER.warning("Monitor-API antwortete, aber keine passenden Glasfaser-Reihen gefunden. JSON-Schlüssel: %s", list(payload.keys()) if isinstance(payload, dict) else type(payload).__name__)
         return data
 
+    async def _extend_utilization_history(self, data):
+        """Persist samples so graph ranges can extend beyond FRITZ!OS's short buffer."""
+        if self._utilization_history is None:
+            stored = await self._utilization_store.async_load()
+            self._utilization_history = stored if isinstance(stored, dict) else {}
+        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+        sample_time = data.get("utilization_last_sample_time")
+        sample_key = str(sample_time) if sample_time is not None else str(now_ms)
+        interval = int(data.get("utilization_sample_interval_ms") or 60000)
+        for key, item in data.items():
+            if not key.startswith("utilization_") or not isinstance(item, dict) or "history" not in item:
+                continue
+            values = item.get("history") or []
+            if not values:
+                continue
+            history = self._utilization_history.setdefault(key, [])
+            if not history:
+                start_ms = now_ms - (len(values) - 1) * interval
+                history.extend([[start_ms + index * interval, float(value)] for index, value in enumerate(values)])
+            elif self._utilization_last_sample != sample_key:
+                history.append([now_ms, float(values[-1])])
+            cutoff = now_ms - 7 * 24 * 60 * 60 * 1000
+            history = [point for point in history if point[0] >= cutoff]
+            self._utilization_history[key] = history
+            item["history"] = [point[1] for point in history]
+            item["history_timestamps"] = [point[0] for point in history]
+            item["sample_interval_ms"] = interval
+        self._utilization_last_sample = sample_key
+        await self._utilization_store.async_save(self._utilization_history)
     async def _discover(self, session):
         async with session.get(f"http://{self.host}:{self.port}/tr64desc.xml") as resp:
             if resp.status in (401, 403):
@@ -242,6 +275,7 @@ class GponCoordinator(DataUpdateCoordinator):
             # This is the same endpoint used by the Netzauslastung page in the UI.
             try:
                 data.update(await self._fetch_utilization())
+                await self._extend_utilization_history(data)
             except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, ValueError, UpdateFailed) as err:
                 # Keep TR-064 sensors working even if the undocumented web API is unavailable.
                 # Log at warning level so the reason is visible without enabling debug logging.
