@@ -55,13 +55,13 @@ class FritzboxGponPanel extends HTMLElement {
   const selector='<div class="chart-toolbar"><span>Zeitraum</span><select id="chart-range" aria-label="Diagramm-Zeitraum"><option value="15m" '+(this.chartRange==="15m"?"selected":"")+'>15 Minuten</option><option value="1h" '+(this.chartRange==="1h"?"selected":"")+'>1 Stunde</option><option value="6h" '+(this.chartRange==="6h"?"selected":"")+'>6 Stunden</option><option value="24h" '+(this.chartRange==="24h"?"selected":"")+'>24 Stunden</option><option value="all" '+(this.chartRange==="all"?"selected":"")+'>Gesamter Verlauf</option></select></div>';
   if(!series.some(values=>values.length))return selector+'<div class="empty">Verlaufswerte werden gesammelt oder sind nicht verfügbar.</div>';
   const points=series.flat(),maxValue=Math.max(1,...points.map(point=>point.value)),axisMax=Math.max(1,Math.ceil(maxValue/5)*5);
-  const times=points.map(point=>point.time).filter(Number.isFinite),minTime=times.length?Math.min(...times):0,maxTime=times.length?Math.max(...times):0;
+  const times=points.map(point=>point.time).filter(Number.isFinite),minTime=times.length?Math.min(...times):0,maxTime=times.length?Math.max(...times):0;\n  const selectedDuration=ranges[this.chartRange]||0,rangeStart=selectedDuration?Date.now()-selectedDuration:minTime,rangeEnd=selectedDuration?Date.now():maxTime,rangeSpan=Math.max(1,rangeEnd-rangeStart);
   const height=152,bottom=164,width=690;
   const labels=[4,3,2,1,0].map(i=>'<span>'+new Intl.NumberFormat("de-DE",{maximumFractionDigits:1}).format(axisMax*i/4)+' %</span>').join("");
   const grid=[0,1,2,3,4].map(i=>{const y=bottom-i*height/4;return '<line x1="0" y1="'+y+'" x2="'+width+'" y2="'+y+'" stroke="#e8edf3" stroke-width="1"/>';}).join("");
   const lines=series.map((values,index)=>{
    if(!values.length)return "";
-   const coords=values.map((point,i)=>{const x=Number.isFinite(point.time)&&maxTime>minTime?(point.time-minTime)/(maxTime-minTime)*width:i*width/Math.max(1,values.length-1);const y=bottom-(Math.max(0,Math.min(axisMax,point.value))/axisMax)*height;return x.toFixed(1)+","+y.toFixed(1);}).join(" ");
+   const coords=values.map((point,i)=>{const x=Number.isFinite(point.time)&&rangeEnd>rangeStart?(point.time-rangeStart)/rangeSpan*width:i*width/Math.max(1,values.length-1);const y=bottom-(Math.max(0,Math.min(axisMax,point.value))/axisMax)*height;return x.toFixed(1)+","+y.toFixed(1);}).join(" ");
    return '<polyline fill="none" stroke="'+(index?"#10b981":"#0877d9")+'" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="'+coords+'"/>';
   }).join("");
   return selector+'<div class="chart-layout"><div class="y-axis">'+labels+'</div><svg class="chart" viewBox="0 0 '+width+' 180" preserveAspectRatio="none">'+grid+lines+'</svg></div>';
