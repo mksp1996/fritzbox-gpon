@@ -25,3 +25,4 @@ Der Endpunkt ist intern und undokumentiert; AVM kann ihn ändern. Die Integratio
 - **0.1.14:** Ergänzt das eigenständige FRITZ!Box-artige GPON-Cockpit als Custom Panel.
 - **0.1.15:** Behebt die Kollision zwischen altem Lovelace-Dashboard und neuem Custom Panel. Das alte Integrations-Dashboard wird entfernt; das eigenständige Cockpit erhält den eindeutigen Pfad `/fritzbox-gpon-cockpit`.
 - **0.1.16:** Entfernt das alte Lovelace-Dashboard anhand seines URL-Pfads unabhängig vom geänderten Titel und registriert das eigenständige Cockpit ausschließlich unter `/fritzbox-gpon-cockpit`.
+- **0.1.17:** Ergänzt ein Netzwerk-Symbol für den Seitenleisteneintrag und versieht das Glasfaser-Auslastungsdiagramm mit einer dynamischen Prozentachse, Gitternetzlinien und farblich passender Legende.
