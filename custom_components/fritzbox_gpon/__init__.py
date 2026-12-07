@@ -102,14 +102,20 @@ async def _async_create_dashboard(hass: HomeAssistant, entry: config_entries.Con
 
     version_store = Store(hass, 1, f"{DOMAIN}_dashboard_config")
     saved_version = await version_store.async_load()
-    if not saved_version or saved_version.get("version", 0) < DASHBOARD_CONFIG_VERSION:
+    if (
+        not saved_version
+        or saved_version.get("version", 0) < DASHBOARD_CONFIG_VERSION
+        or saved_version.get("entry_id") != entry.entry_id
+    ):
         dashboard_file = Path(__file__).with_name("dashboard.yaml")
         try:
             dashboard_yaml = await hass.async_add_executor_job(dashboard_file.read_text, "utf-8")
             template = yaml.safe_load(dashboard_yaml)
             dashboard_config = _resolve_dashboard_entities(hass, entry, template)
             await dashboard.async_save(dashboard_config)
-            await version_store.async_save({"version": DASHBOARD_CONFIG_VERSION})
+            await version_store.async_save(
+                {"version": DASHBOARD_CONFIG_VERSION, "entry_id": entry.entry_id}
+            )
         except (OSError, yaml.YAMLError, HomeAssistantError):
             _LOGGER.exception("GPON-Dashboard konnte nicht aktualisiert werden.")
             return
