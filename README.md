@@ -34,3 +34,4 @@ Der Endpunkt ist intern und undokumentiert; AVM kann ihn ändern. Die Integratio
 - **0.1.23:** Richtet die X-Achse des Auslastungsdiagramms am ausgewählten Zeitfenster aus.
 - **0.1.24:** Nimmt die fehlerhafte X-Achsen-Änderung zurück und stellt die vorherige Diagrammdarstellung wieder her.
 - **0.1.25:** Ergänzt ein eigenes Integrationssymbol für Home Assistant unter `brand/icon.png`.
+- **0.1.26:** Ersetzt das bisherige Symbol durch das rote FRITZ!-Markenzeichen.
