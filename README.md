@@ -37,3 +37,5 @@ Der Endpunkt ist intern und undokumentiert; AVM kann ihn ändern. Die Integratio
 - **0.1.26:** Ersetzt das bisherige Symbol durch das rote FRITZ!-Markenzeichen.
 
 - **0.1.27:** Korrigiert das Integrationssymbol mit zusätzlichem transparentem Innenabstand, damit das FRITZ!-Zeichen in Home Assistant nicht abgeschnitten wird.
+
+- **0.1.28:** Ergänzt im eigenständigen Cockpit auf schmalen Mobilbildschirmen eine eigene Menü-Schaltfläche, die die Home-Assistant-Seitenleiste öffnet.
