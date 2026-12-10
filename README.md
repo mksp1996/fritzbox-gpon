@@ -40,4 +40,5 @@ Der Endpunkt ist intern und undokumentiert; AVM kann ihn ändern. Die Integratio
 - **0.1.23:** Richtet die X-Achse des Auslastungsdiagramms am ausgewählten Zeitfenster aus. Bei noch unvollständiger Historie wird der vorhandene Verlauf im korrekten zeitlichen Abschnitt angezeigt, statt auf die gesamte Diagrammbreite gestreckt zu werden.
 
 - **0.1.24:** Nimmt die fehlerhafte X-Achsen-Änderung aus 0.1.23 zurück und stellt die vorherige Diagrammdarstellung wieder her. Die dauerhafte Verlaufsspeicherung und Zeitraum-Auswahl bleiben erhalten.
+- **0.1.32:** Korrigiert den TR-064-Feldnamen `NewTXWaveLength` und ergänzt einen Fallback auf die FRITZ!OS-Seite `data.lua?page=fiberStats`, wenn aktuelle RX-/TX-Pegel über TR-064 fehlen oder als 0 geliefert werden. Die Weboberfläche liefert stündliche optische Pegel in Zehntel-dBm; Werte können daher gegenüber Live-Messungen verzögert sein.
 - **0.1.30:** Stellt den Funktionsstand von Version 0.1.24 erneut her und veröffentlicht ihn unter einer höheren Versionsnummer, damit HACS das Rollback als Update erkennt.
