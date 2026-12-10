@@ -49,6 +49,16 @@ FIELD_MAP = {
 def local(tag):
     return tag.rsplit("}", 1)[-1]
 
+
+def normalize_utilization_percent(value):
+    """Normalize valid percentages and repair hundredths-of-a-percent values."""
+    number = float(value)
+    if not 0 <= number <= 10000:
+        raise ValueError(f"Ungültiger Prozentwert: {number}")
+    if number > 100:
+        number /= 100
+    return round(number, 6)
+
 class GponCoordinator(DataUpdateCoordinator):
     def __init__(self, hass: HomeAssistant, entry):
         self.entry = entry
@@ -158,11 +168,16 @@ class GponCoordinator(DataUpdateCoordinator):
                 }.get(kind)
                 if key_prefix:
                     key = f"{key_prefix}_{suffix}_pct"
+                    try:
+                        normalized_values = [normalize_utilization_percent(value) for value in values]
+                    except (TypeError, ValueError) as err:
+                        _LOGGER.warning("Ungültige Auslastungsreihe %s.%s verworfen: %s", kind, direction, err)
+                        continue
                     data[key] = {
-                        "value": round(float(values[-1]), 6),
+                        "value": normalized_values[-1],
                         "unit": "%",
                         "source": f"/api/v0/monitor/segment/0 ({kind}.{direction})",
-                        "history": values,
+                        "history": normalized_values,
                         "sample_interval_ms": payload.get("sampleInterval"),
                         "last_sample_time": payload.get("lastSampleTime"),
                     }
@@ -179,6 +194,18 @@ class GponCoordinator(DataUpdateCoordinator):
         if self._utilization_history is None:
             stored = await self._utilization_store.async_load()
             self._utilization_history = stored if isinstance(stored, dict) else {}
+            # Repair persisted samples from earlier runs if stored as hundredths.
+            for stored_key, stored_points in list(self._utilization_history.items()):
+                if not isinstance(stored_points, list):
+                    self._utilization_history[stored_key] = []
+                    continue
+                repaired = []
+                for point in stored_points:
+                    try:
+                        repaired.append([int(point[0]), normalize_utilization_percent(point[1])])
+                    except (IndexError, TypeError, ValueError):
+                        continue
+                self._utilization_history[stored_key] = repaired
         now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
         sample_time = data.get("utilization_last_sample_time")
         sample_key = str(sample_time) if sample_time is not None else str(now_ms)
@@ -192,9 +219,9 @@ class GponCoordinator(DataUpdateCoordinator):
             history = self._utilization_history.setdefault(key, [])
             if not history:
                 start_ms = now_ms - (len(values) - 1) * interval
-                history.extend([[start_ms + index * interval, float(value)] for index, value in enumerate(values)])
+                history.extend([[start_ms + index * interval, normalize_utilization_percent(value)] for index, value in enumerate(values)])
             elif self._utilization_last_sample != sample_key:
-                history.append([now_ms, float(values[-1])])
+                history.append([now_ms, normalize_utilization_percent(values[-1])])
             cutoff = now_ms - 7 * 24 * 60 * 60 * 1000
             history = [point for point in history if point[0] >= cutoff]
             self._utilization_history[key] = history
