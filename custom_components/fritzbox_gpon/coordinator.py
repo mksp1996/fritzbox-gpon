@@ -28,6 +28,7 @@ FIELD_MAP = {
     "NewSFPType": ("module_type", None),
     "NewSFPTYPE": ("module_type", None),
     "NewSFPSerialNumber": ("module_serial_number", None),
+    "NewTXWaveLength": ("tx_wavelength", "nm"),
     "NewTXWavelength": ("tx_wavelength", "nm"),
     "NewGPONSerial": ("gpon_serial", None),
     "NewONUId": ("onu_id", None),
@@ -122,6 +123,47 @@ class GponCoordinator(DataUpdateCoordinator):
         if not sid or sid == "0000000000000000":
             raise ConfigEntryAuthFailed("FRITZ!Box-Webanmeldung fehlgeschlagen. Benutzername und Kennwort prüfen.")
         return sid
+
+    async def _fetch_fiber_stats(self):
+        """Read hourly optical levels from the same FRITZ!OS page used by its UI.
+
+        Some FRITZ!Box Fiber firmware versions return zero for optical levels
+        over TR-064 although the web interface has real readings. The fiberStats
+        data.lua page contains newest-first values in tenths of a dBm.
+        """
+        async with aiohttp.ClientSession(timeout=self.timeout) as session:
+            sid = await self._get_web_sid(session)
+            url = f"{self.web_base_url}/data.lua"
+            payload = {"sid": sid, "page": "fiberStats", "xhrId": "all", "xhr": "1"}
+            async with session.post(url, data=payload) as resp:
+                if resp.status in (401, 403):
+                    raise UpdateFailed(f"Glasfaser-Statusseite verweigert Zugriff (HTTP {resp.status}).")
+                resp.raise_for_status()
+                try:
+                    reply = await resp.json(content_type=None)
+                except (ValueError, aiohttp.ContentTypeError) as err:
+                    raise UpdateFailed("Glasfaser-Statusseite lieferte kein gültiges JSON.") from err
+
+        series = reply.get("data", {}) if isinstance(reply, dict) else {}
+        levels = {}
+        for series_key, sensor_key in (("opt_ds", "rx_power"), ("opt_us", "tx_power")):
+            rows = series.get(series_key, []) if isinstance(series, dict) else []
+            if not isinstance(rows, list) or not rows:
+                continue
+            newest = rows[0]
+            if not isinstance(newest, list) or len(newest) < 3:
+                continue
+            try:
+                # The FRITZ!OS page reports tenths of a dBm (e.g. -195 = -19.5 dBm).
+                level = float(newest[2]) / 10
+            except (TypeError, ValueError):
+                continue
+            levels[sensor_key] = {
+                "value": level,
+                "unit": "dBm",
+                "source": f"data.lua?page=fiberStats ({series_key})",
+            }
+        return levels
 
     async def _fetch_utilization(self):
         """Read the same local segment-monitor endpoint used by the FRITZ!Box UI."""
@@ -271,6 +313,17 @@ class GponCoordinator(DataUpdateCoordinator):
                 else:
                     # Preserve all unknown GPON fields as diagnostic attributes.
                     pass
+            # Fall back to the optical readings displayed by the FRITZ!OS UI
+            # when TR-064 reports zero or omits the current optical levels.
+            if any(data.get(key, {}).get("value") is None for key in ("rx_power", "tx_power")):
+                try:
+                    optical = await self._fetch_fiber_stats()
+                    for key, item in optical.items():
+                        if data.get(key, {}).get("value") is None:
+                            data[key] = item
+                except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, ValueError, UpdateFailed) as err:
+                    _LOGGER.warning("Optische Pegel über FRITZ!OS-Statusseite nicht verfügbar: %s", err)
+
             # Fetch actual optical segment utilization from the FRITZ!OS web API.
             # This is the same endpoint used by the Netzauslastung page in the UI.
             try:
