@@ -324,6 +324,17 @@ class GponCoordinator(DataUpdateCoordinator):
                 except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, ValueError, UpdateFailed) as err:
                     _LOGGER.warning("Optische Pegel über FRITZ!OS-Statusseite nicht verfügbar: %s", err)
 
+            # GPON uses 1490 nm downstream (receive) and 1310 nm upstream (transmit).
+            # RX wavelength is not exposed by the WANFiber TR-064 service, so derive
+            # this nominal value only when the reported fiber mode identifies GPON.
+            fiber_mode = str(data.get("fiber_mode", {}).get("value", "")).upper()
+            if "GPON" in fiber_mode:
+                data["rx_wavelength"] = {
+                    "value": 1490,
+                    "unit": "nm",
+                    "source": "GPON standard wavelength (derived from fiber_mode)",
+                }
+
             # Fetch actual optical segment utilization from the FRITZ!OS web API.
             # This is the same endpoint used by the Netzauslastung page in the UI.
             try:
