@@ -26,17 +26,18 @@ Der Endpunkt ist intern und undokumentiert; AVM kann ihn ändern. Die Integratio
 - **0.1.15:** Behebt die Kollision zwischen altem Lovelace-Dashboard und neuem Custom Panel. Das alte Integrations-Dashboard wird entfernt; das eigenständige Cockpit erhält den eindeutigen Pfad `/fritzbox-gpon-cockpit`.
 - **0.1.16:** Entfernt das alte Lovelace-Dashboard anhand seines URL-Pfads unabhängig vom geänderten Titel und registriert das eigenständige Cockpit ausschließlich unter `/fritzbox-gpon-cockpit`.
 - **0.1.17:** Ergänzt ein Netzwerk-Symbol für den Seitenleisteneintrag und versieht das Glasfaser-Auslastungsdiagramm mit einer dynamischen Prozentachse, Gitternetzlinien und farblich passender Legende.
-- **0.1.18:** Verbessert die Lesbarkeit der Prozentachse auf Smartphones und schmalen Displays.
+
+- **0.1.18:** Verbessert die Lesbarkeit der Prozentachse im Glasfaser-Auslastungsdiagramm auf Smartphones und schmalen Displays, indem die Beschriftung außerhalb des SVG-Diagramms als eigene Skala dargestellt wird.
+
 - **0.1.19:** Ergänzt ein dunkles Farbschema, das automatisch der Hell-/Dunkel-Einstellung des Betriebssystems bzw. Browsers folgt.
-- **0.1.20:** Ergänzt eine Zeitraum-Auswahl für das Glasfaser-Auslastungsdiagramm (15 Minuten, 1 Stunde, 6 Stunden, 24 Stunden und gesamter verfügbarer Verlauf).
-- **0.1.21:** Verhindert, dass regelmäßige Sensoraktualisierungen das geöffnete Zeitraum-Auswahlmenü neu rendern und dadurch schließen.
-- **0.1.22:** Speichert Glasfaser-Auslastungsmessungen dauerhaft (bis zu sieben Tage) und versieht sie mit Zeitstempeln.
-- **0.1.23:** Richtet die X-Achse des Auslastungsdiagramms am ausgewählten Zeitfenster aus.
-- **0.1.24:** Nimmt die fehlerhafte X-Achsen-Änderung zurück und stellt die vorherige Diagrammdarstellung wieder her.
-- **0.1.25:** Ergänzt ein eigenes Integrationssymbol für Home Assistant unter `brand/icon.png`.
-- **0.1.26:** Ersetzt das bisherige Symbol durch das rote FRITZ!-Markenzeichen.
 
-- **0.1.27:** Korrigiert das Integrationssymbol mit zusätzlichem transparentem Innenabstand, damit das FRITZ!-Zeichen in Home Assistant nicht abgeschnitten wird.
+- **0.1.20:** Ergänzt eine Zeitraum-Auswahl für das Glasfaser-Auslastungsdiagramm (15 Minuten, 1 Stunde, 6 Stunden, 24 Stunden und gesamter verfügbarer Verlauf). Die Auswahl verwendet das von FRITZ!OS gemeldete Messintervall.
 
-- **0.1.28:** Ergänzt im eigenständigen Cockpit auf schmalen Mobilbildschirmen eine eigene Menü-Schaltfläche, die die Home-Assistant-Seitenleiste öffnet.
-- **0.1.29:** Korrigiert Auslastungswerte, die gelegentlich in Hundertstel-Prozent statt Prozent geliefert werden, und repariert bereits gespeicherte Verlaufswerte beim Laden.
+- **0.1.21:** Verhindert, dass regelmäßige Sensoraktualisierungen das geöffnete Zeitraum-Auswahlmenü im Cockpit neu rendern und dadurch schließen.
+
+- **0.1.22:** Speichert Glasfaser-Auslastungsmessungen dauerhaft (bis zu sieben Tage) und versieht sie mit Zeitstempeln. Die Diagramm-Zeiträume filtern nun echte Messpunkte statt nur den kurzen FRITZ!OS-Puffer umzubenennen. Bereits vorhandene FRITZ!OS-Verlaufsdaten werden als Startbestand übernommen; längere Zeiträume wachsen ab Installation durch laufende Messungen.
+
+- **0.1.23:** Richtet die X-Achse des Auslastungsdiagramms am ausgewählten Zeitfenster aus. Bei noch unvollständiger Historie wird der vorhandene Verlauf im korrekten zeitlichen Abschnitt angezeigt, statt auf die gesamte Diagrammbreite gestreckt zu werden.
+
+- **0.1.24:** Nimmt die fehlerhafte X-Achsen-Änderung aus 0.1.23 zurück und stellt die vorherige Diagrammdarstellung wieder her. Die dauerhafte Verlaufsspeicherung und Zeitraum-Auswahl bleiben erhalten.
+- **0.1.30:** Stellt den Funktionsstand von Version 0.1.24 erneut her und veröffentlicht ihn unter einer höheren Versionsnummer, damit HACS das Rollback als Update erkennt.
