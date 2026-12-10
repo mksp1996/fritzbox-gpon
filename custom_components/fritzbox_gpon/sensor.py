@@ -17,6 +17,7 @@ SENSORS = {
     "module_serial_number": ("SFP-Seriennummer", "mdi:identifier", None, None),
     "tx_wavelength": ("Wellenlänge Senderichtung (TX)", "mdi:waveform", "measurement", "nm"),
     "rx_wavelength": ("Wellenlänge Empfangsrichtung (RX)", "mdi:waveform", "measurement", "nm"),
+    "rx_wavelength": ("Wellenlänge Empfangsrichtung (RX)", "mdi:waveform", "measurement", "nm"),
     "gpon_serial": ("GPON-Seriennummer", "mdi:identifier", None, None),
     "onu_id": ("ONU-ID", "mdi:identifier", None, None),
     "uni_type": ("UNI-Typ", "mdi:ethernet", None, None),
