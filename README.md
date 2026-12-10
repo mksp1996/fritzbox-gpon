@@ -39,3 +39,4 @@ Der Endpunkt ist intern und undokumentiert; AVM kann ihn ändern. Die Integratio
 - **0.1.27:** Korrigiert das Integrationssymbol mit zusätzlichem transparentem Innenabstand, damit das FRITZ!-Zeichen in Home Assistant nicht abgeschnitten wird.
 
 - **0.1.28:** Ergänzt im eigenständigen Cockpit auf schmalen Mobilbildschirmen eine eigene Menü-Schaltfläche, die die Home-Assistant-Seitenleiste öffnet.
+- **0.1.29:** Korrigiert Auslastungswerte, die gelegentlich in Hundertstel-Prozent statt Prozent geliefert werden, und repariert bereits gespeicherte Verlaufswerte beim Laden.
