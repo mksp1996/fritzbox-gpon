@@ -1,7 +1,6 @@
-## 0.1.37
-- Ergänzt separate Prozent-Sensoren mit eigenen Entity-IDs und eigenem Home-Assistant-Recorder-Verlauf. Die Sensorzustände werden als normalisierte Prozentwerte veröffentlicht.
+## 0.1.38
+- Entfernt die zusätzlichen HA-Verlaufssensoren; die Integration verwendet wieder ausschließlich die bisherigen Sensoren. Die Prozent-Normalisierung aus 0.1.35 bleibt erhalten.
 
-# FRITZ!Box GPON
 
 ## Installation
 1. Installiere **FRITZ!Box GPON** über HACS.
