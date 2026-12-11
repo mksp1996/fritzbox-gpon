@@ -69,7 +69,7 @@ class GponCoordinator(DataUpdateCoordinator):
         self.timeout = aiohttp.ClientTimeout(total=15)
         self._previous_counters = None
         self._previous_time = None
-        self._utilization_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_utilization_history_v2")
+        self._utilization_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_utilization_history")
         self._utilization_history = None
         self._utilization_last_sample = None
         self.web_base_url = f"http://{self.host}"
@@ -251,7 +251,6 @@ class GponCoordinator(DataUpdateCoordinator):
         sample_time = data.get("utilization_last_sample_time")
         sample_key = str(sample_time) if sample_time is not None else str(now_ms)
         interval = int(data.get("utilization_sample_interval_ms") or 60000)
-        history_entities = {}
         for key, item in data.items():
             if not key.startswith("utilization_") or not isinstance(item, dict) or "history" not in item:
                 continue
@@ -270,13 +269,6 @@ class GponCoordinator(DataUpdateCoordinator):
             item["history"] = [point[1] for point in history]
             item["history_timestamps"] = [point[0] for point in history]
             item["sample_interval_ms"] = interval
-            # Publish a dedicated Home Assistant sensor with its own Recorder history.
-            history_entities[f"history_{key}"] = {
-                "value": normalize_utilization_percent(item.get("value")),
-                "unit": "%",
-                "source": f"Home Assistant history sensor for {key}",
-            }
-        data.update(history_entities)
         self._utilization_last_sample = sample_key
         await self._utilization_store.async_save(self._utilization_history)
     async def _discover(self, session):
