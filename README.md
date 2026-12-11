@@ -1,5 +1,5 @@
-## 0.1.39
-- Ergänzt eine beschriftete Zeitachse im Glasfaser-Auslastungsdiagramm. Die Achse zeigt Uhrzeiten bzw. bei längeren Zeiträumen Datum und Uhrzeit.
+## 0.1.40
+- Setzt für alle fünf Prozent-Auslastungssensoren die State Class auf `total`.
 
 
 ## Installation
