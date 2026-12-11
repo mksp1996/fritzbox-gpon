@@ -1,10 +1,13 @@
 {
   "domain": "fritzbox_gpon",
   "name": "FRITZ!Box GPON",
-  "version": "0.1.35",
+  "version": "0.1.36",
   "documentation": "https://github.com/mksp1996/fritzbox-gpon",
   "config_flow": true,
   "iot_class": "local_polling",
-  "dependencies": ["panel_custom", "lovelace"],
+  "dependencies": [
+    "panel_custom",
+    "lovelace"
+  ],
   "requirements": []
 }
