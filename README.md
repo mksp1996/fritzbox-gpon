@@ -1,3 +1,6 @@
+## 0.1.36
+- Neue, getrennte Verlaufssensoren für die Prozentwerte; sie verwenden einen frischen Verlaufsspeicher und sind unabhängig von Altbeständen.
+
 # FRITZ!Box GPON
 
 ## Installation
