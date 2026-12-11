@@ -69,7 +69,7 @@ class GponCoordinator(DataUpdateCoordinator):
         self.timeout = aiohttp.ClientTimeout(total=15)
         self._previous_counters = None
         self._previous_time = None
-        self._utilization_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_utilization_history")
+        self._utilization_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_utilization_history_v2")
         self._utilization_history = None
         self._utilization_last_sample = None
         self.web_base_url = f"http://{self.host}"
@@ -269,6 +269,17 @@ class GponCoordinator(DataUpdateCoordinator):
             item["history"] = [point[1] for point in history]
             item["history_timestamps"] = [point[0] for point in history]
             item["sample_interval_ms"] = interval
+            # Publish a separate, clean entity for chart history. The v2 store starts fresh
+            # and is intentionally isolated from legacy persisted history.
+            data[f"history_{key}"] = {
+                "value": item.get("value"),
+                "unit": "%",
+                "source": f"normalized history of {key}",
+                "history": list(item["history"]),
+                "history_timestamps": list(item["history_timestamps"]),
+                "sample_interval_ms": interval,
+                "last_sample_time": data.get("utilization_last_sample_time"),
+            }
         self._utilization_last_sample = sample_key
         await self._utilization_store.async_save(self._utilization_history)
     async def _discover(self, session):
