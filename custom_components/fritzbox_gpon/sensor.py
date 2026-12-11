@@ -41,11 +41,6 @@ SENSORS = {
     "utilization_own_download_pct": ("Eigener Glasfaser-Anteil Download", "mdi:chart-line", "measurement", "%"),
     "utilization_own_upload_pct": ("Eigener Glasfaser-Anteil Upload", "mdi:chart-line", "measurement", "%"),
     "utilization_own_theoretical_max_upload_pct": ("Eigener Anteil theoretisches Maximum Upload", "mdi:chart-line", "measurement", "%"),
-    "history_utilization_total_download_pct": ("HA-Verlauf Gesamtauslastung Download", "mdi:chart-line", "measurement", "%"),
-    "history_utilization_total_upload_pct": ("HA-Verlauf Gesamtauslastung Upload", "mdi:chart-line", "measurement", "%"),
-    "history_utilization_own_download_pct": ("HA-Verlauf eigener Anteil Download", "mdi:chart-line", "measurement", "%"),
-    "history_utilization_own_upload_pct": ("HA-Verlauf eigener Anteil Upload", "mdi:chart-line", "measurement", "%"),
-    "history_utilization_own_theoretical_max_upload_pct": ("HA-Verlauf eigener Anteil theoretisches Maximum Upload", "mdi:chart-line", "measurement", "%"),
 }
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = hass.data[DOMAIN][entry.entry_id]
