@@ -36,11 +36,11 @@ SENSORS = {
     "minutes_in_showtime": ("Glasfaser Showtime-Dauer", "mdi:timer-outline", "total_increasing", "min"),
     "traffic_download_bps": ("Aktueller Glasfaser Download-Durchsatz", "mdi:download-network", "measurement", "bit/s"),
     "traffic_upload_bps": ("Aktueller Glasfaser Upload-Durchsatz", "mdi:upload-network", "measurement", "bit/s"),
-    "utilization_total_download_pct": ("Glasfaser-Gesamtauslastung Download", "mdi:chart-line", "measurement", "%"),
-    "utilization_total_upload_pct": ("Glasfaser-Gesamtauslastung Upload", "mdi:chart-line", "measurement", "%"),
-    "utilization_own_download_pct": ("Eigener Glasfaser-Anteil Download", "mdi:chart-line", "measurement", "%"),
-    "utilization_own_upload_pct": ("Eigener Glasfaser-Anteil Upload", "mdi:chart-line", "measurement", "%"),
-    "utilization_own_theoretical_max_upload_pct": ("Eigener Anteil theoretisches Maximum Upload", "mdi:chart-line", "measurement", "%"),
+    "utilization_total_download_pct": ("Glasfaser-Gesamtauslastung Download", "mdi:chart-line", "total", "%"),
+    "utilization_total_upload_pct": ("Glasfaser-Gesamtauslastung Upload", "mdi:chart-line", "total", "%"),
+    "utilization_own_download_pct": ("Eigener Glasfaser-Anteil Download", "mdi:chart-line", "total", "%"),
+    "utilization_own_upload_pct": ("Eigener Glasfaser-Anteil Upload", "mdi:chart-line", "total", "%"),
+    "utilization_own_theoretical_max_upload_pct": ("Eigener Anteil theoretisches Maximum Upload", "mdi:chart-line", "total", "%"),
 }
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = hass.data[DOMAIN][entry.entry_id]
