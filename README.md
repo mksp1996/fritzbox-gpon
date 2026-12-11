@@ -1,5 +1,5 @@
-## 0.1.36
-- Neue, getrennte Verlaufssensoren für die Prozentwerte; sie verwenden einen frischen Verlaufsspeicher und sind unabhängig von Altbeständen.
+## 0.1.37
+- Ergänzt separate Prozent-Sensoren mit eigenen Entity-IDs und eigenem Home-Assistant-Recorder-Verlauf. Die Sensorzustände werden als normalisierte Prozentwerte veröffentlicht.
 
 # FRITZ!Box GPON
 
