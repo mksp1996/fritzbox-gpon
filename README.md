@@ -1,5 +1,5 @@
-## 0.1.40
-- Setzt für alle fünf Prozent-Auslastungssensoren die State Class auf `total`.
+## 0.1.41
+- Stellt für die Prozent-Auslastungssensoren die State Class `measurement` wieder her.
 
 
 ## Installation
