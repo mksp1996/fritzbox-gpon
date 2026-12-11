@@ -1,5 +1,5 @@
-## 0.1.38
-- Entfernt die zusätzlichen HA-Verlaufssensoren; die Integration verwendet wieder ausschließlich die bisherigen Sensoren. Die Prozent-Normalisierung aus 0.1.35 bleibt erhalten.
+## 0.1.39
+- Ergänzt eine beschriftete Zeitachse im Glasfaser-Auslastungsdiagramm. Die Achse zeigt Uhrzeiten bzw. bei längeren Zeiträumen Datum und Uhrzeit.
 
 
 ## Installation
