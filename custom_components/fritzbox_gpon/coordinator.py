@@ -251,6 +251,7 @@ class GponCoordinator(DataUpdateCoordinator):
         sample_time = data.get("utilization_last_sample_time")
         sample_key = str(sample_time) if sample_time is not None else str(now_ms)
         interval = int(data.get("utilization_sample_interval_ms") or 60000)
+        history_entities = {}
         for key, item in data.items():
             if not key.startswith("utilization_") or not isinstance(item, dict) or "history" not in item:
                 continue
@@ -271,7 +272,7 @@ class GponCoordinator(DataUpdateCoordinator):
             item["sample_interval_ms"] = interval
             # Publish a separate, clean entity for chart history. The v2 store starts fresh
             # and is intentionally isolated from legacy persisted history.
-            data[f"history_{key}"] = {
+            history_entities[f"history_{key}"] = {
                 "value": item.get("value"),
                 "unit": "%",
                 "source": f"normalized history of {key}",
@@ -280,6 +281,7 @@ class GponCoordinator(DataUpdateCoordinator):
                 "sample_interval_ms": interval,
                 "last_sample_time": data.get("utilization_last_sample_time"),
             }
+        data.update(history_entities)
         self._utilization_last_sample = sample_key
         await self._utilization_store.async_save(self._utilization_history)
     async def _discover(self, session):
