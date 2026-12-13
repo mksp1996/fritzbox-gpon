@@ -1,5 +1,5 @@
-## 0.1.42
-- Ergänzt cockpitinterne, lokal gespeicherte Verläufe für Download, Upload, RX-Leistung und TX-Leistung. Die vier Kennzahlen-Kacheln öffnen per Klick jeweils ein Verlaufsdiagramm mit Zeitraum-Auswahl.
+## 0.1.43
+- Rendert Achsenbeschriftungen in allen Cockpit-Verläufen als SVG-Vektortext und korrigiert die Schriftstärke/Lesbarkeit.
 
 
 ## Installation
