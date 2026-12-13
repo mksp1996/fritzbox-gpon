@@ -194,12 +194,15 @@ class GponCoordinator(DataUpdateCoordinator):
                     raise UpdateFailed(f"Monitor-API lieferte kein gültiges JSON: {body}") from err
         data = {}
         series = payload.get("data", [])
+        upload_series_found = False
         for item in series:
             if item.get("mediaType") != "fiber":
                 continue
             kind = item.get("type")
             for direction, suffix in (("downstream", "download"), ("upstream", "upload")):
                 values = item.get(direction)
+                if direction == "upstream" and isinstance(values, list) and values:
+                    upload_series_found = True
                 if not isinstance(values, list) or not values:
                     continue
                 key_prefix = {
@@ -222,6 +225,18 @@ class GponCoordinator(DataUpdateCoordinator):
                         "sample_interval_ms": payload.get("sampleInterval"),
                         "last_sample_time": payload.get("lastSampleTime"),
                     }
+        if series and not upload_series_found:
+            diagnostics = [
+                {
+                    "mediaType": item.get("mediaType"),
+                    "type": item.get("type"),
+                    "keys": sorted(item.keys()),
+                    "upstream_type": type(item.get("upstream")).__name__,
+                    "upstream_length": len(item.get("upstream")) if isinstance(item.get("upstream"), list) else None,
+                }
+                for item in series if isinstance(item, dict)
+            ]
+            _LOGGER.warning("Glasfaser-Monitor-API: keine upstream-Reihe gefunden; Reihen-Diagnose: %s", diagnostics)
         if data:
             data["utilization_sample_interval_ms"] = payload.get("sampleInterval")
             data["utilization_last_sample_time"] = payload.get("lastSampleTime")
