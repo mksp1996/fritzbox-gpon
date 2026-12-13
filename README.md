@@ -1,5 +1,5 @@
-## 0.1.41
-- Stellt für die Prozent-Auslastungssensoren die State Class `measurement` wieder her.
+## 0.1.42
+- Ergänzt cockpitinterne, lokal gespeicherte Verläufe für Download, Upload, RX-Leistung und TX-Leistung. Die vier Kennzahlen-Kacheln öffnen per Klick jeweils ein Verlaufsdiagramm mit Zeitraum-Auswahl.
 
 
 ## Installation
