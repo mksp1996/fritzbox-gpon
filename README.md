@@ -1,5 +1,5 @@
-## 0.1.43
-- Rendert Achsenbeschriftungen in allen Cockpit-Verläufen als SVG-Vektortext und korrigiert die Schriftstärke/Lesbarkeit.
+## 0.1.44
+- Zeichnet Cockpit-Verläufe anhand eines Zeitstempels bei jeder erfolgreichen Sensorabfrage auf, auch wenn der Messwert unverändert bleibt.
 
 
 ## Installation
