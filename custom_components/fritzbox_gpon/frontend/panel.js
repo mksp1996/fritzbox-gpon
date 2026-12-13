@@ -47,16 +47,12 @@ class FritzboxGponPanel extends HTMLElement {
  tile(k,t){return '<button type="button" class="metric '+t+'" data-metric="'+k+'" aria-label="Verlauf für '+META[k][0]+' öffnen"><div class="mi">'+this.icon(META[k][1])+'</div><div><small>'+META[k][0]+'</small><strong>'+this.esc(this.val(k))+'</strong><em>Verlauf anzeigen</em></div><i class="spark"></i></button>';}
 recordMetricHistory(){
   if(!this._hass||!this._panel)return;
+  const now=Date.now();if(now-this._lastMetricSample<30000)return;this._lastMetricSample=now;
   for(const key of ["connection_rate_down","connection_rate_up","rx_power","tx_power"]){
-   const entity=this.entity(key),value=Number(entity?.state),sampleTime=Number(entity?.attributes?.cockpit_sample_time);
-   if(!entity||!Number.isFinite(value)||!Number.isFinite(sampleTime)||["unknown","unavailable"].includes(entity.state))continue;
+   const entity=this.entity(key),value=Number(entity?.state);if(!entity||!Number.isFinite(value)||["unknown","unavailable"].includes(entity.state))continue;
    const entityId=this._panel?.config?.entities?.[key]||key,storageKey="fritzbox-gpon-cockpit-history:"+entityId;
-   try{
-    const points=JSON.parse(localStorage.getItem(storageKey)||"[]");
-    if(points.some(p=>Array.isArray(p)&&Number(p[0])===sampleTime))continue;
-    points.push([sampleTime,value]);const cutoff=Date.now()-7*24*60*60*1000;
-    localStorage.setItem(storageKey,JSON.stringify(points.filter(p=>Array.isArray(p)&&Number(p[0])>=cutoff).slice(-10080)));
-   }catch(err){console.warn("FRITZ!Box GPON: Cockpit-Verlauf konnte nicht gespeichert werden",err);}
+   try{const points=JSON.parse(localStorage.getItem(storageKey)||"[]");points.push([now,value]);const cutoff=now-7*24*60*60*1000;localStorage.setItem(storageKey,JSON.stringify(points.filter(p=>Array.isArray(p)&&Number(p[0])>=cutoff).slice(-2000)));}
+   catch(err){console.warn("FRITZ!Box GPON: Cockpit-Verlauf konnte nicht gespeichert werden",err);}
   }
  }
  metricHistory(key){
