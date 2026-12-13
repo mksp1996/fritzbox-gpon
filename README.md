@@ -1,5 +1,5 @@
-## 0.1.45
-- Nimmt die Änderung aus 0.1.44 zurück und stellt die vorherige Cockpit-Verlaufsaufzeichnung wieder her.
+## 0.1.46
+- Ergänzt Diagnosemeldungen, wenn die FRITZ!Box-Monitor-API keine Upload-Auslastungsreihe (`upstream`) liefert.
 
 
 ## Installation
