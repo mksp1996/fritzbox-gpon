@@ -1,5 +1,5 @@
-## 0.1.44
-- Zeichnet Cockpit-Verläufe anhand eines Zeitstempels bei jeder erfolgreichen Sensorabfrage auf, auch wenn der Messwert unverändert bleibt.
+## 0.1.45
+- Nimmt die Änderung aus 0.1.44 zurück und stellt die vorherige Cockpit-Verlaufsaufzeichnung wieder her.
 
 
 ## Installation
