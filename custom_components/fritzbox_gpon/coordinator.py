@@ -396,6 +396,13 @@ class GponCoordinator(DataUpdateCoordinator):
                     data["utilization_download_pct"] = {"value": round(delta_received * 8 / elapsed / 1_000_000_000 * 100, 3), "unit": "%", "source": "estimated from byte-counter delta / 1 Gbit/s reference"}
                 self._previous_counters = (int(sent), int(received))
                 self._previous_time = now
+            # Give the cockpit an explicit marker for every successful coordinator poll.
+            # This changes the existing sensor attributes even when the numeric state is unchanged.
+            cockpit_sample_time = int(datetime.now(timezone.utc).timestamp() * 1000)
+            for metric_key in ("connection_rate_down", "connection_rate_up", "rx_power", "tx_power"):
+                metric = data.get(metric_key)
+                if isinstance(metric, dict) and metric.get("value") is not None:
+                    metric["cockpit_sample_time"] = cockpit_sample_time
             data["_raw_attributes"] = raw
             data["_available_fields"] = list(raw.keys())
             if not raw:
