@@ -212,10 +212,19 @@ class GponCoordinator(DataUpdateCoordinator):
                 }.get(kind)
                 if key_prefix:
                     key = f"{key_prefix}_{suffix}_pct"
-                    try:
-                        normalized_values = [normalize_utilization_percent(value) for value in values]
-                    except (TypeError, ValueError) as err:
-                        _LOGGER.warning("Ungültige Auslastungsreihe %s.%s verworfen: %s", kind, direction, err)
+                    normalized_values = []
+                    for sample in values:
+                        # The FRITZ!Box may include null entries in a series.
+                        # Ignore those individual samples instead of discarding
+                        # the complete direction (especially total upstream).
+                        if sample is None:
+                            continue
+                        try:
+                            normalized_values.append(normalize_utilization_percent(sample))
+                        except (TypeError, ValueError) as err:
+                            _LOGGER.debug("Ungültiger Messpunkt in %s.%s übersprungen: %s", kind, direction, err)
+                    if not normalized_values:
+                        _LOGGER.warning("Keine gültigen Messpunkte in Auslastungsreihe %s.%s", kind, direction)
                         continue
                     data[key] = {
                         "value": normalized_values[-1],
