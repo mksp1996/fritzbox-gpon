@@ -1,5 +1,5 @@
-## 0.1.46
-- Ergänzt Diagnosemeldungen, wenn die FRITZ!Box-Monitor-API keine Upload-Auslastungsreihe (`upstream`) liefert.
+## 0.1.47
+- Skaliert Datenraten im Dashboard automatisch und passend zwischen bit/s, kbit/s, Mbit/s und Gbit/s.
 
 
 ## Installation
