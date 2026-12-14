@@ -41,7 +41,16 @@ class FritzboxGponPanel extends HTMLElement {
  set narrow(v){this._narrow=v;this.render();}
  icon(n){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+(ICONS[n]||ICONS.activity)+'</svg>';}
  entity(k){const id=this._panel&&this._panel.config&&this._panel.config.entities&&this._panel.config.entities[k];return id&&this._hass&&this._hass.states[id];}
- val(k){const s=this.entity(k);if(!s||s.state==="unknown"||s.state==="unavailable")return "—";const n=Number(s.state),u=s.attributes.unit_of_measurement||"";return Number.isFinite(n)?new Intl.NumberFormat("de-DE",{maximumFractionDigits:Math.abs(n)<10?2:1}).format(n)+(u?" "+u:""):s.state;}
+ val(k){const s=this.entity(k);if(!s||s.state==="unknown"||s.state==="unavailable")return "—";const n=Number(s.state),u=s.attributes.unit_of_measurement||"";if(!Number.isFinite(n))return s.state;
+  const rateUnits={"bit/s":1,"kbit/s":1e3,"Mbit/s":1e6,"Gbit/s":1e9,"Tbit/s":1e12};
+  if(Object.prototype.hasOwnProperty.call(rateUnits,u)){
+   const bits=n*rateUnits[u],abs=Math.abs(bits);let divisor=1,unit="bit/s";
+   if(abs>=1e9){divisor=1e9;unit="Gbit/s";}else if(abs>=1e6){divisor=1e6;unit="Mbit/s";}else if(abs>=1e3){divisor=1e3;unit="kbit/s";}
+   const value=bits/divisor,decimals=unit==="bit/s"?0:(Math.abs(value)>=100?0:Math.abs(value)>=10?1:2);
+   return new Intl.NumberFormat("de-DE",{maximumFractionDigits:decimals}).format(value)+" "+unit;
+  }
+  return new Intl.NumberFormat("de-DE",{maximumFractionDigits:Math.abs(n)<10?2:1}).format(n)+(u?" "+u:"");
+ }
  esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
  row(k){if(!this.entity(k))return "";return '<div class="row"><span>'+this.esc(META[k][0])+'</span><b>'+this.esc(this.val(k))+'</b></div>';}
  tile(k,t){return '<button type="button" class="metric '+t+'" data-metric="'+k+'" aria-label="Verlauf für '+META[k][0]+' öffnen"><div class="mi">'+this.icon(META[k][1])+'</div><div><small>'+META[k][0]+'</small><strong>'+this.esc(this.val(k))+'</strong><em>Verlauf anzeigen</em></div><i class="spark"></i></button>';}
