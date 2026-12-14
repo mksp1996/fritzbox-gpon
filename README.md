@@ -1,5 +1,5 @@
-## 0.1.48
-- Behebt fehlende Upload-Auslastungswerte, indem einzelne `null`-Messpunkte übersprungen werden, statt die gesamte Upstream-Reihe zu verwerfen.
+## 0.1.49
+- Stellt die aktuellen Glasfaser Download- und Upload-Durchsatzsensoren in Mbit/s statt bit/s bereit und rechnet die Werte entsprechend um.
 
 
 ## Installation
