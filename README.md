@@ -1,5 +1,5 @@
-## 0.1.49
-- Stellt die aktuellen Glasfaser Download- und Upload-Durchsatzsensoren in Mbit/s statt bit/s bereit und rechnet die Werte entsprechend um.
+## 0.1.50
+- Ergänzt erweiterte Cockpit-Statistiken (Durchschnitt, Minimum, Maximum und Messpunktanzahl der letzten 24 Stunden) sowie eine optische RX-/TX-Überwachung anhand der von der FRITZ!Box gemeldeten Grenzwerte. Keine zusätzlichen Home-Assistant-Sensoren.
 
 
 ## Installation
