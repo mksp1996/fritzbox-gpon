@@ -34,8 +34,8 @@ SENSORS = {
     "best_train_state": ("Glasfaser Trainingsstatus", "mdi:check-network-outline", None, None),
     "resyncs": ("Glasfaser Resynchronisierungen", "mdi:sync-alert", "total_increasing", "resyncs"),
     "minutes_in_showtime": ("Glasfaser Showtime-Dauer", "mdi:timer-outline", "total_increasing", "min"),
-    "traffic_download_bps": ("Aktueller Glasfaser Download-Durchsatz", "mdi:download-network", "measurement", "bit/s"),
-    "traffic_upload_bps": ("Aktueller Glasfaser Upload-Durchsatz", "mdi:upload-network", "measurement", "bit/s"),
+    "traffic_download_bps": ("Aktueller Glasfaser Download-Durchsatz", "mdi:download-network", "measurement", "Mbit/s"),
+    "traffic_upload_bps": ("Aktueller Glasfaser Upload-Durchsatz", "mdi:upload-network", "measurement", "Mbit/s"),
     "utilization_total_download_pct": ("Glasfaser-Gesamtauslastung Download", "mdi:chart-line", "measurement", "%"),
     "utilization_total_upload_pct": ("Glasfaser-Gesamtauslastung Upload", "mdi:chart-line", "measurement", "%"),
     "utilization_own_download_pct": ("Eigener Glasfaser-Anteil Download", "mdi:chart-line", "measurement", "%"),
@@ -55,6 +55,7 @@ class GponSensor(CoordinatorEntity, SensorEntity):
         self._attr_unique_id = f"{entry.entry_id}_{key}"
         self._attr_native_unit_of_measurement = (
             UnitOfInformation.BYTES if unit == "B"
+            else UnitOfDataRate.MEGABITS_PER_SECOND if key in {"traffic_download_bps", "traffic_upload_bps"}
             else UnitOfDataRate.GIGABITS_PER_SECOND if key in {"connection_rate_down", "connection_rate_up"}
             else unit
         )
@@ -70,6 +71,8 @@ class GponSensor(CoordinatorEntity, SensorEntity):
             return None
         value = item.get("value")
         if self.key in {"connection_rate_down", "connection_rate_up"} and value is not None:
+            return value / 1_000_000
+        if self.key in {"traffic_download_bps", "traffic_upload_bps"} and value is not None:
             return value / 1_000_000
         return value
     @property
