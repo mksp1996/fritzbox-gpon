@@ -1,5 +1,5 @@
-## 0.1.47
-- Skaliert Datenraten im Dashboard automatisch und passend zwischen bit/s, kbit/s, Mbit/s und Gbit/s.
+## 0.1.48
+- Behebt fehlende Upload-Auslastungswerte, indem einzelne `null`-Messpunkte übersprungen werden, statt die gesamte Upstream-Reihe zu verwerfen.
 
 
 ## Installation
