@@ -1,3 +1,6 @@
+## 0.1.52
+- Verbessert die Erkennung von GPON-Neusynchronisierungen: Neben einem steigenden Resynchronisierungszähler wird nun auch ein Rücksprung der Showtime-Dauer erkannt. Die Ereignisse enthalten die letzte erfolgreiche Beobachtung als zeitliche Einordnung. Der tatsächliche Ausfallbeginn und die Ausfalldauer sind mit den verfügbaren Polling-Werten weiterhin nicht exakt bestimmbar. Bestehende Sensoren und Entity-IDs bleiben unverändert.
+
 ## 0.1.51
 - Ergänzt eine lokale, persistente Zeitleiste erkannter GPON-Wiederverbindungen anhand des FRITZ!Box-Resynchronisierungszählers (bis zu 30 Tage). Der Cockpit-Bereich zeigt Verbindungsstatus, Zeitpunkt der letzten erkannten Wiederverbindung und Ereignisse. Bestehende Sensoren und Entity-IDs bleiben erhalten; die Showtime-Dauer ist nun als Messwert statt als monoton steigender Zähler klassifiziert.
 
