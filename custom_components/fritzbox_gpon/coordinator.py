@@ -359,6 +359,24 @@ class GponCoordinator(DataUpdateCoordinator):
             and current_showtime < previous_showtime
         )
 
+        # Close an outage interval when a successful poll resumes.
+        outage_started = state.get("outage_started")
+        if outage_started:
+            try:
+                started = datetime.fromisoformat(outage_started)
+                duration = max(0, int((now - started).total_seconds()))
+                state["events"].append({
+                    "timestamp": now_iso,
+                    "type": "recovered",
+                    "title": "GPON-Verbindung wieder erreichbar",
+                    "description": "Unterbrechung seit der ersten fehlgeschlagenen Abfrage beendet.",
+                    "started_at": outage_started,
+                    "duration_seconds": duration,
+                })
+                state["outage_started"] = None
+            except (TypeError, ValueError):
+                state["outage_started"] = None
+
         if counter_increased or showtime_reset:
             details = []
             if counter_increased:
@@ -510,4 +528,22 @@ class GponCoordinator(DataUpdateCoordinator):
         except ConfigEntryAuthFailed:
             raise
         except Exception as err:
+            try:
+                if self._connection_state is None:
+                    stored = await self._connection_store.async_load()
+                    self._connection_state = stored if isinstance(stored, dict) else {"events": []}
+                state = self._connection_state
+                if not state.get("outage_started"):
+                    now_iso = datetime.now(timezone.utc).isoformat()
+                    state["outage_started"] = now_iso
+                    state.setdefault("events", []).append({
+                        "timestamp": now_iso,
+                        "type": "interrupted",
+                        "title": "GPON-Abfrage fehlgeschlagen",
+                        "description": "Erste fehlgeschlagene Abfrage erkannt; der tatsächliche Beginn kann früher liegen.",
+                    })
+                    state["events"] = state["events"][-100:]
+                    await self._connection_store.async_save(state)
+            except Exception as store_err:
+                _LOGGER.warning("GPON-Unterbrechung konnte nicht gespeichert werden: %s", store_err)
             raise UpdateFailed(f"GPON-Abfrage fehlgeschlagen: {err}") from err
