@@ -1,3 +1,6 @@
+## 0.1.53
+- Ergänzt auf der Statistikseite Verfügbarkeits- und Ausfallzeit-Auswertungen für 24 Stunden, 7 Tage und 30 Tage. Erfasst werden fehlgeschlagene Integrationsabfragen und die anschließende Wiedererreichbarkeit; Dauer und Verfügbarkeit sind deshalb Näherungswerte und keine sekundengenaue Messung des optischen Links. Laufende Unterbrechungen werden bis zur letzten Aktualisierung berücksichtigt. Bestehende Sensoren und Entity-IDs bleiben unverändert.
+
 ## 0.1.52
 - Verbessert die Erkennung von GPON-Neusynchronisierungen: Neben einem steigenden Resynchronisierungszähler wird nun auch ein Rücksprung der Showtime-Dauer erkannt. Die Ereignisse enthalten die letzte erfolgreiche Beobachtung als zeitliche Einordnung. Der tatsächliche Ausfallbeginn und die Ausfalldauer sind mit den verfügbaren Polling-Werten weiterhin nicht exakt bestimmbar. Bestehende Sensoren und Entity-IDs bleiben unverändert.
 
