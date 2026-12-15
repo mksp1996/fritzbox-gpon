@@ -72,6 +72,8 @@ class GponCoordinator(DataUpdateCoordinator):
         self._utilization_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_utilization_history")
         self._utilization_history = None
         self._utilization_last_sample = None
+        self._connection_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_connection_events")
+        self._connection_state = None
         self.web_base_url = f"http://{self.host}"
         super().__init__(hass, _LOGGER, name=DOMAIN,
             update_interval=timedelta(seconds=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)))
@@ -328,6 +330,50 @@ class GponCoordinator(DataUpdateCoordinator):
         root = ET.fromstring(txt)
         return {local(n.tag):n.text.strip() for n in root.iter() if not list(n) and n.text}
 
+    async def _track_connection_events(self, data):
+        """Persist reconnect events when the FRITZ!Box resynchronization counter increases."""
+        if self._connection_state is None:
+            stored = await self._connection_store.async_load()
+            self._connection_state = stored if isinstance(stored, dict) else {
+                "last_resyncs": None,
+                "events": [],
+            }
+        state = self._connection_state
+        item = data.get("resyncs")
+        current = item.get("value") if isinstance(item, dict) else None
+        previous = state.get("last_resyncs")
+        if isinstance(current, (int, float)):
+            if isinstance(previous, (int, float)) and current > previous:
+                now = datetime.now(timezone.utc)
+                state.setdefault("events", []).append({
+                    "timestamp": now.isoformat(),
+                    "type": "reconnected",
+                    "title": "Glasfaserverbindung wiederhergestellt",
+                    "description": f"Resynchronisierungszähler: {int(previous)} → {int(current)}",
+                    "resyncs": int(current),
+                })
+            # A counter reset (e.g. FRITZ!Box reboot) becomes a new baseline,
+            # not a false reconnect event.
+            state["last_resyncs"] = current
+        cutoff = datetime.now(timezone.utc).timestamp() - 30 * 24 * 60 * 60
+        events = []
+        for event in state.get("events", []):
+            try:
+                timestamp = datetime.fromisoformat(event["timestamp"]).timestamp()
+            except (KeyError, TypeError, ValueError):
+                continue
+            if timestamp >= cutoff:
+                events.append(event)
+        state["events"] = events[-100:]
+        data["_connection_events"] = state["events"]
+        data["_fiber_connection_status"] = (
+            "Verbunden" if isinstance(data.get("minutes_in_showtime"), dict)
+            and data["minutes_in_showtime"].get("value") is not None
+            else "Status unbekannt"
+        )
+        data["_last_reconnect"] = state["events"][-1]["timestamp"] if state["events"] else None
+        await self._connection_store.async_save(state)
+
     async def _async_update_data(self):
         data, raw = {}, {}
         try:
@@ -420,6 +466,7 @@ class GponCoordinator(DataUpdateCoordinator):
                     data["utilization_download_pct"] = {"value": round(delta_received * 8 / elapsed / 1_000_000_000 * 100, 3), "unit": "%", "source": "estimated from byte-counter delta / 1 Gbit/s reference"}
                 self._previous_counters = (int(sent), int(received))
                 self._previous_time = now
+            await self._track_connection_events(data)
             data["_raw_attributes"] = raw
             data["_available_fields"] = list(raw.keys())
             if not raw:
