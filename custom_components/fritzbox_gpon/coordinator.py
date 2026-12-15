@@ -425,6 +425,43 @@ class GponCoordinator(DataUpdateCoordinator):
         data["_last_reconnect"] = (
             state["events"][-1]["timestamp"] if state["events"] else None
         )
+        # Estimate downtime from observed failure/recovery boundaries.
+        windows = {"24h": 86400, "7d": 604800, "30d": 2592000}
+        statistics = {}
+        for label, seconds in windows.items():
+            window_start = now.timestamp() - seconds
+            downtime = 0
+            interruptions = 0
+            for event in state["events"]:
+                if event.get("type") != "recovered":
+                    continue
+                try:
+                    end_time = datetime.fromisoformat(event["timestamp"]).timestamp()
+                    start_time = datetime.fromisoformat(event["started_at"]).timestamp()
+                except (KeyError, TypeError, ValueError):
+                    continue
+                overlap = max(0, min(end_time, now.timestamp()) - max(start_time, window_start))
+                if overlap:
+                    downtime += overlap
+                    interruptions += 1
+            if state.get("outage_started"):
+                try:
+                    start_time = datetime.fromisoformat(state["outage_started"]).timestamp()
+                    overlap = max(0, now.timestamp() - max(start_time, window_start))
+                    if overlap:
+                        downtime += overlap
+                        interruptions += 1
+                except (TypeError, ValueError):
+                    pass
+            availability = max(0.0, 100.0 * (seconds - min(downtime, seconds)) / seconds)
+            statistics[label] = {
+                "availability_percent": round(availability, 3),
+                "downtime_seconds": int(downtime),
+                "interruptions": interruptions,
+                "average_downtime_seconds": int(downtime / interruptions) if interruptions else 0,
+            }
+        data["_connection_statistics"] = statistics
+
         await self._connection_store.async_save(state)
 
     async def _async_update_data(self):
