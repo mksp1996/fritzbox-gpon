@@ -89,4 +89,5 @@ class GponSensor(CoordinatorEntity, SensorEntity):
             "fiber_connection_status": self.coordinator.data.get("_fiber_connection_status"),
             "last_reconnect": self.coordinator.data.get("_last_reconnect"),
             "connection_events": self.coordinator.data.get("_connection_events", []) if self.key == "resyncs" else None,
+            "connection_statistics": self.coordinator.data.get("_connection_statistics", {}) if self.key == "resyncs" else None,
         }
