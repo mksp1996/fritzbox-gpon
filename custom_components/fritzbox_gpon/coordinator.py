@@ -331,33 +331,67 @@ class GponCoordinator(DataUpdateCoordinator):
         return {local(n.tag):n.text.strip() for n in root.iter() if not list(n) and n.text}
 
     async def _track_connection_events(self, data):
-        """Persist reconnect events when the FRITZ!Box resynchronization counter increases."""
+        """Detect GPON resynchronizations and retain the observation window."""
         if self._connection_state is None:
             stored = await self._connection_store.async_load()
-            self._connection_state = stored if isinstance(stored, dict) else {
-                "last_resyncs": None,
-                "events": [],
-            }
+            self._connection_state = stored if isinstance(stored, dict) else {}
         state = self._connection_state
-        item = data.get("resyncs")
-        current = item.get("value") if isinstance(item, dict) else None
-        previous = state.get("last_resyncs")
-        if isinstance(current, (int, float)):
-            if isinstance(previous, (int, float)) and current > previous:
-                now = datetime.now(timezone.utc)
-                state.setdefault("events", []).append({
-                    "timestamp": now.isoformat(),
-                    "type": "reconnected",
-                    "title": "Glasfaserverbindung wiederhergestellt",
-                    "description": f"Resynchronisierungszähler: {int(previous)} → {int(current)}",
-                    "resyncs": int(current),
-                })
-            # A counter reset (e.g. FRITZ!Box reboot) becomes a new baseline,
-            # not a false reconnect event.
-            state["last_resyncs"] = current
-        cutoff = datetime.now(timezone.utc).timestamp() - 30 * 24 * 60 * 60
+        state.setdefault("events", [])
+        now = datetime.now(timezone.utc)
+        now_iso = now.isoformat()
+
+        resync_item = data.get("resyncs")
+        current_resyncs = resync_item.get("value") if isinstance(resync_item, dict) else None
+        showtime_item = data.get("minutes_in_showtime")
+        current_showtime = showtime_item.get("value") if isinstance(showtime_item, dict) else None
+        previous_resyncs = state.get("last_resyncs")
+        previous_showtime = state.get("last_showtime")
+        previous_observed = state.get("last_observed")
+
+        counter_increased = (
+            isinstance(current_resyncs, (int, float))
+            and isinstance(previous_resyncs, (int, float))
+            and current_resyncs > previous_resyncs
+        )
+        showtime_reset = (
+            isinstance(current_showtime, (int, float))
+            and isinstance(previous_showtime, (int, float))
+            and current_showtime < previous_showtime
+        )
+
+        if counter_increased or showtime_reset:
+            details = []
+            if counter_increased:
+                details.append(
+                    f"Resynchronisierungszähler: {int(previous_resyncs)} → {int(current_resyncs)}"
+                )
+            if showtime_reset:
+                details.append(
+                    f"Showtime-Zähler zurückgesetzt: {int(previous_showtime)} → {int(current_showtime)} min"
+                )
+            window_text = ""
+            if previous_observed:
+                window_text = f" Letzte erfolgreiche Beobachtung: {previous_observed}."
+            state["events"].append({
+                "timestamp": now_iso,
+                "type": "reconnected",
+                "title": "GPON-Neusynchronisierung erkannt",
+                "description": "; ".join(details) + window_text
+                    + " Der genaue Ausfallbeginn und die Ausfalldauer sind aus den Polling-Werten nicht ableitbar.",
+                "resyncs": int(current_resyncs) if isinstance(current_resyncs, (int, float)) else None,
+            })
+
+        # A lower counter usually means the FRITZ!Box restarted. Establish a new
+        # baseline without generating a reconnect event.
+        if isinstance(current_resyncs, (int, float)):
+            state["last_resyncs"] = current_resyncs
+        if isinstance(current_showtime, (int, float)):
+            state["last_showtime"] = current_showtime
+        state["last_observed"] = now_iso
+
+        cutoff = now.timestamp() - 30 * 24 * 60 * 60
         events = []
-        for event in state.get("events", []):
+        for event in state["events"]:
             try:
                 timestamp = datetime.fromisoformat(event["timestamp"]).timestamp()
             except (KeyError, TypeError, ValueError):
@@ -367,11 +401,12 @@ class GponCoordinator(DataUpdateCoordinator):
         state["events"] = events[-100:]
         data["_connection_events"] = state["events"]
         data["_fiber_connection_status"] = (
-            "Verbunden" if isinstance(data.get("minutes_in_showtime"), dict)
-            and data["minutes_in_showtime"].get("value") is not None
+            "Verbunden" if isinstance(current_showtime, (int, float))
             else "Status unbekannt"
         )
-        data["_last_reconnect"] = state["events"][-1]["timestamp"] if state["events"] else None
+        data["_last_reconnect"] = (
+            state["events"][-1]["timestamp"] if state["events"] else None
+        )
         await self._connection_store.async_save(state)
 
     async def _async_update_data(self):
