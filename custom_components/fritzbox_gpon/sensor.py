@@ -33,7 +33,7 @@ SENSORS = {
     "connection_rate_up": ("Glasfaser Verbindungsrate Upload", "mdi:upload", "measurement", "Gbit/s"),
     "best_train_state": ("Glasfaser Trainingsstatus", "mdi:check-network-outline", None, None),
     "resyncs": ("Glasfaser Resynchronisierungen", "mdi:sync-alert", "total_increasing", "resyncs"),
-    "minutes_in_showtime": ("Glasfaser Showtime-Dauer", "mdi:timer-outline", "total_increasing", "min"),
+    "minutes_in_showtime": ("Glasfaser Showtime-Dauer", "mdi:timer-outline", "measurement", "min"),
     "traffic_download_bps": ("Aktueller Glasfaser Download-Durchsatz", "mdi:download-network", "measurement", "Mbit/s"),
     "traffic_upload_bps": ("Aktueller Glasfaser Upload-Durchsatz", "mdi:upload-network", "measurement", "Mbit/s"),
     "utilization_total_download_pct": ("Glasfaser-Gesamtauslastung Download", "mdi:chart-line", "measurement", "%"),
@@ -86,4 +86,7 @@ class GponSensor(CoordinatorEntity, SensorEntity):
             "history_timestamps": item.get("history_timestamps") if isinstance(item, dict) else None,
             "sample_interval_ms": item.get("sample_interval_ms") if isinstance(item, dict) else None,
             "last_sample_time": item.get("last_sample_time") if isinstance(item, dict) else None,
+            "fiber_connection_status": self.coordinator.data.get("_fiber_connection_status"),
+            "last_reconnect": self.coordinator.data.get("_last_reconnect"),
+            "connection_events": self.coordinator.data.get("_connection_events", []) if self.key == "resyncs" else None,
         }
