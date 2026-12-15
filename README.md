@@ -1,5 +1,5 @@
-## 0.1.50
-- Ergänzt erweiterte Cockpit-Statistiken (Durchschnitt, Minimum, Maximum und Messpunktanzahl der letzten 24 Stunden) sowie eine optische RX-/TX-Überwachung anhand der von der FRITZ!Box gemeldeten Grenzwerte. Keine zusätzlichen Home-Assistant-Sensoren.
+## 0.1.51
+- Ergänzt eine lokale, persistente Zeitleiste erkannter GPON-Wiederverbindungen anhand des FRITZ!Box-Resynchronisierungszählers (bis zu 30 Tage). Der Cockpit-Bereich zeigt Verbindungsstatus, Zeitpunkt der letzten erkannten Wiederverbindung und Ereignisse. Bestehende Sensoren und Entity-IDs bleiben erhalten; die Showtime-Dauer ist nun als Messwert statt als monoton steigender Zähler klassifiziert.
 
 
 ## Installation
