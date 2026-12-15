@@ -79,6 +79,13 @@ recordMetricHistory(){
   }).join("");
   return '<div class="connection-monitor"><div class="connection-status"><span class="status-pulse"></span><b>'+this.esc(status)+'</b></div><div class="connection-last">Letzte erkannte Wiederverbindung: '+this.esc(lastText)+'</div><div class="connection-events">'+(rows||'<p class="monitor-note">Noch keine Wiederverbindung seit Aktivierung dieser Funktion erfasst. Der Zähler wird ab jetzt überwacht.</p>')+'</div><p class="monitor-note">Ereignisse werden erkannt, wenn der Resynchronisierungszähler steigt oder die Showtime-Dauer gegenüber der letzten Messung zurückspringt. Angezeigt wird der Zeitpunkt der Erkennung; der tatsächliche Ausfallbeginn und die Ausfalldauer lassen sich aus den regelmäßigen Abfragen nicht exakt bestimmen.</p></div>';
  }
+ connectionStatisticsPanel(){
+  const attrs=this.entity("resyncs")?.attributes||{},stats=attrs.connection_statistics||{};
+  const labels=[["24h","Letzte 24 Stunden"],["7d","Letzte 7 Tage"],["30d","Letzte 30 Tage"]];
+  const fmtSeconds=value=>{const n=Math.max(0,Number(value)||0),h=Math.floor(n/3600),m=Math.floor((n%3600)/60);return h?h+" h "+m+" min":m+" min";};
+  const cards=labels.map(([key,label])=>{const item=stats[key];if(!item)return '<div class="stat-card"><small>'+label+'</small><strong>—</strong><span>Keine Statistik verfügbar</span></div>';return '<div class="stat-card"><small>'+label+'</small><strong>'+this.esc(item.availability_percent)+' %</strong><span>Ausfallzeit: '+this.esc(fmtSeconds(item.downtime_seconds))+'</span><span>Unterbrechungen: '+this.esc(item.interruptions)+'</span><span>Ø Dauer: '+this.esc(fmtSeconds(item.average_downtime_seconds))+'</span></div>';}).join("");
+  return '<div class="stats-grid">'+cards+'</div><p class="monitor-note">Näherungswerte anhand fehlgeschlagener und erfolgreicher Integrationsabfragen. Beginn und Ende können zwischen zwei Abfragen liegen. Noch laufende Unterbrechungen werden berücksichtigt.</p>';
+ }
  metricStatistics(){
   const metrics=["connection_rate_down","connection_rate_up","rx_power","tx_power"];
   const cards=metrics.map(key=>{
@@ -155,7 +162,7 @@ recordMetricHistory(){
  this.section("Datenverkehr & Fehler","refresh",'<div class="stats">'+traffic+'</div>')+
  this.section("Verbindungsereignisse","network",this.connectionEventsPanel())+
  this.section("Intelligente Überwachung","activity",this.monitoringPanel())+
- this.section("Erweiterte Statistiken · letzte 24 Stunden","chart",this.metricStatistics());
+ this.section("Verfügbarkeit und Ausfallzeiten","chart",this.connectionStatisticsPanel())+this.section("Erweiterte Statistiken · letzte 24 Stunden","chart",this.metricStatistics());
  }
  detail(tab){const groups={optics:["rx_power","tx_power","rx_power_min","rx_power_max","tx_power_min","tx_power_max"],gpon:["fiber_mode","best_train_state","module_manufacturer","module_type","module_serial_number","gpon_serial","onu_id","uni_type","tx_wavelength","gem_port_count","minutes_in_showtime"],stats:["traffic_download_bps","traffic_upload_bps","bytes_received","bytes_sent","packets_received","packets_sent","packet_errors_received","packet_errors_sent","packets_multicast","resyncs"]};const title={optics:"Optische Signalwerte",gpon:"GPON / SFP Informationen",stats:"Statistik"}[tab];return this.section(title,tab==="optics"?"activity":tab==="gpon"?"cpu":"chart",(groups[tab]||[]).map(k=>this.row(k)).join("")||'<p class="empty">Keine passenden Sensoren verfügbar.</p>')+(tab==="stats"?this.section("Erweiterte Statistiken · letzte 24 Stunden","chart",this.metricStatistics())+this.section("Intelligente Überwachung","activity",this.monitoringPanel()):"");}
  render(){
