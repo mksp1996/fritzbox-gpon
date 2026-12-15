@@ -338,6 +338,7 @@ class GponCoordinator(DataUpdateCoordinator):
         state = self._connection_state
         state.setdefault("events", [])
         now = datetime.now(timezone.utc)
+        state.setdefault("monitoring_since", now.isoformat())
         now_iso = now.isoformat()
 
         resync_item = data.get("resyncs")
@@ -453,12 +454,18 @@ class GponCoordinator(DataUpdateCoordinator):
                         interruptions += 1
                 except (TypeError, ValueError):
                     pass
-            availability = max(0.0, 100.0 * (seconds - min(downtime, seconds)) / seconds)
+            try:
+                monitoring_since = datetime.fromisoformat(state["monitoring_since"]).timestamp()
+            except (KeyError, TypeError, ValueError):
+                monitoring_since = now.timestamp()
+            observed_seconds = max(1, min(seconds, now.timestamp() - monitoring_since))
+            availability = max(0.0, 100.0 * (observed_seconds - min(downtime, observed_seconds)) / observed_seconds)
             statistics[label] = {
                 "availability_percent": round(availability, 3),
                 "downtime_seconds": int(downtime),
                 "interruptions": interruptions,
                 "average_downtime_seconds": int(downtime / interruptions) if interruptions else 0,
+                "observed_seconds": int(observed_seconds),
             }
         data["_connection_statistics"] = statistics
 
