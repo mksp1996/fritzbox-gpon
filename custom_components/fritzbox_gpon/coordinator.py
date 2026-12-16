@@ -426,13 +426,23 @@ class GponCoordinator(DataUpdateCoordinator):
         data["_last_reconnect"] = (
             state["events"][-1]["timestamp"] if state["events"] else None
         )
-        # Estimate downtime from observed failure/recovery boundaries.
+        # Calculate downtime only inside both the requested window and the
+        # period for which this integration has actually been monitoring.
         windows = {"24h": 86400, "7d": 604800, "30d": 2592000}
         statistics = {}
+        try:
+            monitoring_since = datetime.fromisoformat(state["monitoring_since"]).timestamp()
+        except (KeyError, TypeError, ValueError):
+            monitoring_since = now.timestamp()
+            state["monitoring_since"] = now.isoformat()
+
+        now_ts = now.timestamp()
         for label, seconds in windows.items():
-            window_start = now.timestamp() - seconds
-            downtime = 0
+            coverage_start = max(now_ts - seconds, monitoring_since)
+            observed_seconds = max(0.0, now_ts - coverage_start)
+            downtime = 0.0
             interruptions = 0
+
             for event in state["events"]:
                 if event.get("type") != "recovered":
                     continue
@@ -441,27 +451,30 @@ class GponCoordinator(DataUpdateCoordinator):
                     start_time = datetime.fromisoformat(event["started_at"]).timestamp()
                 except (KeyError, TypeError, ValueError):
                     continue
-                overlap = max(0, min(end_time, now.timestamp()) - max(start_time, window_start))
-                if overlap:
+                overlap = max(0.0, min(end_time, now_ts) - max(start_time, coverage_start))
+                if overlap > 0:
                     downtime += overlap
                     interruptions += 1
+
             if state.get("outage_started"):
                 try:
                     start_time = datetime.fromisoformat(state["outage_started"]).timestamp()
-                    overlap = max(0, now.timestamp() - max(start_time, window_start))
-                    if overlap:
+                    overlap = max(0.0, now_ts - max(start_time, coverage_start))
+                    if overlap > 0:
                         downtime += overlap
                         interruptions += 1
                 except (TypeError, ValueError):
                     pass
-            try:
-                monitoring_since = datetime.fromisoformat(state["monitoring_since"]).timestamp()
-            except (KeyError, TypeError, ValueError):
-                monitoring_since = now.timestamp()
-            observed_seconds = max(1, min(seconds, now.timestamp() - monitoring_since))
-            availability = max(0.0, 100.0 * (observed_seconds - min(downtime, observed_seconds)) / observed_seconds)
+
+            # Defensive clamping protects against overlapping/corrupt legacy
+            # events and guarantees that reported downtime cannot exceed coverage.
+            downtime = min(downtime, observed_seconds)
+            availability = (
+                100.0 * (observed_seconds - downtime) / observed_seconds
+                if observed_seconds > 0 else None
+            )
             statistics[label] = {
-                "availability_percent": round(availability, 3),
+                "availability_percent": round(availability, 3) if availability is not None else None,
                 "downtime_seconds": int(downtime),
                 "interruptions": interruptions,
                 "average_downtime_seconds": int(downtime / interruptions) if interruptions else 0,
@@ -563,11 +576,11 @@ class GponCoordinator(DataUpdateCoordinator):
                     data["utilization_download_pct"] = {"value": round(delta_received * 8 / elapsed / 1_000_000_000 * 100, 3), "unit": "%", "source": "estimated from byte-counter delta / 1 Gbit/s reference"}
                 self._previous_counters = (int(sent), int(received))
                 self._previous_time = now
+            if not raw:
+                raise UpdateFailed("Keine Daten von X_AVM-DE_WANFiber erhalten.")
             await self._track_connection_events(data)
             data["_raw_attributes"] = raw
             data["_available_fields"] = list(raw.keys())
-            if not raw:
-                raise UpdateFailed("Keine Daten von X_AVM-DE_WANFiber erhalten.")
             return data
         except ConfigEntryAuthFailed:
             raise
