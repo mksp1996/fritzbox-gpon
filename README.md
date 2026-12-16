@@ -1,3 +1,7 @@
+## 0.1.54
+- Korrigiert die Verfügbarkeitsberechnung: Ausfallzeiten werden nur innerhalb des tatsächlich überwachten Zeitraums und des jeweiligen Statistikfensters berücksichtigt. Die aufsummierte Ausfallzeit wird gegen die beobachtete Zeit begrenzt; bei noch fehlender Beobachtungsdauer wird kein künstlicher Verfügbarkeitswert von 0 oder 100 % angezeigt.
+- Ein fehlgeschlagener Startabruf beginnt nicht mehr fälschlich den Statistik-Zeitraum. Die Überwachung startet erst nach einem erfolgreichen TR-064-Datenabruf.
+
 ## 0.1.53
 - Ergänzt auf der Statistikseite Verfügbarkeits- und Ausfallzeit-Auswertungen für 24 Stunden, 7 Tage und 30 Tage. Erfasst werden fehlgeschlagene Integrationsabfragen und die anschließende Wiedererreichbarkeit; Dauer und Verfügbarkeit sind deshalb Näherungswerte und keine sekundengenaue Messung des optischen Links. Laufende Unterbrechungen werden bis zur letzten Aktualisierung berücksichtigt. Bestehende Sensoren und Entity-IDs bleiben unverändert.
 
