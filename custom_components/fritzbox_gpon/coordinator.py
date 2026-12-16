@@ -66,6 +66,10 @@ class GponCoordinator(DataUpdateCoordinator):
         self.username, self.password = entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD]
         self.control_url = None
         self.service_type = None
+        self.device_info_control_url = None
+        self.device_info_service_type = None
+        self._device_log_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_device_log")
+        self._device_log_events = None
         self.timeout = aiohttp.ClientTimeout(total=15)
         self._previous_counters = None
         self._previous_time = None
@@ -304,31 +308,99 @@ class GponCoordinator(DataUpdateCoordinator):
             resp.raise_for_status()
             root = ET.fromstring(await resp.text())
         for node in root.iter():
-            if local(node.tag) == "service":
-                vals = {local(c.tag):(c.text or "").strip() for c in node}
-                st = vals.get("serviceType", "")
-                if "WANFiber" in st:
-                    self.service_type = st
-                    self.control_url = urljoin(f"http://{self.host}:{self.port}/", vals.get("controlURL", "").lstrip("/"))
-                    return
-        raise UpdateFailed("TR-064-Dienst X_AVM-DE_WANFiber wurde in tr64desc.xml nicht gefunden.")
-
-    async def _soap(self, session, action):
+            if local(node.tag) != "service":
+                continue
+            vals = {local(child.tag): (child.text or "").strip() for child in node}
+            service_type = vals.get("serviceType", "")
+            control = vals.get("controlURL", "").lstrip("/")
+            if "WANFiber" in service_type:
+                self.service_type = service_type
+                self.control_url = urljoin(f"http://{self.host}:{self.port}/", control)
+            elif "DeviceInfo" in service_type:
+                self.device_info_service_type = service_type
+                self.device_info_control_url = urljoin(f"http://{self.host}:{self.port}/", control)
         if not self.control_url:
-            await self._discover(session)
+            raise UpdateFailed("TR-064-Dienst X_AVM-DE_WANFiber wurde in tr64desc.xml nicht gefunden.")
+
+    async def _soap_request(self, session, control_url, service_type, action):
         body = (f'<?xml version="1.0" encoding="utf-8"?>'
                 f'<s:Envelope xmlns:s="{SOAP_ENV}" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">'
-                f'<s:Body><u:{action} xmlns:u="{self.service_type}"/></s:Body></s:Envelope>')
+                f'<s:Body><u:{action} xmlns:u="{service_type}"/></s:Body></s:Envelope>')
         headers = {"Content-Type": 'text/xml; charset="utf-8"',
-                   "SOAPAction": f'"{self.service_type}#{action}"'}
-        async with session.post(self.control_url, data=body.encode(), headers=headers) as resp:
+                   "SOAPAction": f'"{service_type}#{action}"'}
+        async with session.post(control_url, data=body.encode(), headers=headers) as resp:
             txt = await resp.text()
-            if resp.status in (401,403):
+            if resp.status in (401, 403):
                 raise ConfigEntryAuthFailed("Anmeldung fehlgeschlagen; FRITZ!Box-Benutzerrechte prüfen.")
             if resp.status >= 400:
                 raise UpdateFailed(f"{action} fehlgeschlagen (HTTP {resp.status}): {txt[:160]}")
         root = ET.fromstring(txt)
-        return {local(n.tag):n.text.strip() for n in root.iter() if not list(n) and n.text}
+        return {local(n.tag): n.text.strip() for n in root.iter() if not list(n) and n.text}
+
+    async def _soap(self, session, action):
+        if not self.control_url:
+            await self._discover(session)
+        return await self._soap_request(session, self.control_url, self.service_type, action)
+
+    async def _fetch_device_log(self, session):
+        """Fetch AVM's structured device log and persist unseen entries."""
+        if not self.device_info_control_url:
+            if not self.control_url:
+                await self._discover(session)
+            if not self.device_info_control_url:
+                return []
+        result = await self._soap_request(
+            session,
+            self.device_info_control_url,
+            self.device_info_service_type,
+            "X_AVM-DE_GetDeviceLogPath",
+        )
+        log_path = result.get("NewDeviceLogPath")
+        if not log_path:
+            return []
+
+        log_url = urljoin(f"http://{self.host}:{self.port}/", log_path.lstrip("/"))
+        async with session.get(log_url) as resp:
+            if resp.status in (401, 403):
+                raise ConfigEntryAuthFailed("FRITZ!Box-Ereignisprotokoll verweigert den Zugriff.")
+            resp.raise_for_status()
+            root = ET.fromstring(await resp.text())
+
+        if self._device_log_events is None:
+            stored = await self._device_log_store.async_load()
+            self._device_log_events = stored if isinstance(stored, list) else []
+
+        known = {
+            (event.get("id"), event.get("date"), event.get("time"), event.get("group"), event.get("message"))
+            for event in self._device_log_events
+        }
+        added = []
+        for node in root.iter():
+            if local(node.tag).lower() != "event":
+                continue
+            fields = {
+                local(child.tag).lower(): (child.text or "").strip()
+                for child in node
+            }
+            if not fields.get("msg"):
+                continue
+            event = {
+                "id": fields.get("id"),
+                "group": fields.get("group"),
+                "date": fields.get("date"),
+                "time": fields.get("time"),
+                "message": fields.get("msg"),
+            }
+            key = (event["id"], event["date"], event["time"], event["group"], event["message"])
+            if key not in known:
+                known.add(key)
+                added.append(event)
+
+        if added:
+            self._device_log_events.extend(added)
+            self._device_log_events = self._device_log_events[-1000:]
+            await self._device_log_store.async_save(self._device_log_events)
+        return self._device_log_events[-200:]
 
     async def _track_connection_events(self, data):
         """Detect GPON resynchronizations and retain the observation window."""
@@ -579,6 +651,13 @@ class GponCoordinator(DataUpdateCoordinator):
             if not raw:
                 raise UpdateFailed("Keine Daten von X_AVM-DE_WANFiber erhalten.")
             await self._track_connection_events(data)
+            try:
+                data["_device_log_events"] = await self._fetch_device_log(session)
+                data["_device_log_available"] = True
+            except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, UpdateFailed) as err:
+                _LOGGER.debug("FRITZ!Box-Ereignisprotokoll nicht verfügbar: %s", err)
+                data["_device_log_events"] = self._device_log_events[-200:] if self._device_log_events else []
+                data["_device_log_available"] = False
             data["_raw_attributes"] = raw
             data["_available_fields"] = list(raw.keys())
             return data
