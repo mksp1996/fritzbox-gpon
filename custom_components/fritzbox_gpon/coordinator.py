@@ -342,65 +342,67 @@ class GponCoordinator(DataUpdateCoordinator):
             await self._discover(session)
         return await self._soap_request(session, self.control_url, self.service_type, action)
 
-    async def _fetch_device_log(self, session):
+    async def _fetch_device_log(self):
         """Fetch AVM's structured device log and persist unseen entries."""
-        if not self.device_info_control_url:
-            if not self.control_url:
-                await self._discover(session)
+        async with await self._get_session() as session:
             if not self.device_info_control_url:
+                if not self.control_url:
+                    await self._discover(session)
+                if not self.device_info_control_url:
+                    return []
+            result = await self._soap_request(
+                session,
+                self.device_info_control_url,
+                self.device_info_service_type,
+                "X_AVM-DE_GetDeviceLogPath",
+            )
+            log_path = result.get("NewDeviceLogPath")
+            if not log_path:
                 return []
-        result = await self._soap_request(
-            session,
-            self.device_info_control_url,
-            self.device_info_service_type,
-            "X_AVM-DE_GetDeviceLogPath",
-        )
-        log_path = result.get("NewDeviceLogPath")
-        if not log_path:
-            return []
 
-        log_url = urljoin(f"http://{self.host}:{self.port}/", log_path.lstrip("/"))
-        async with session.get(log_url) as resp:
-            if resp.status in (401, 403):
-                raise ConfigEntryAuthFailed("FRITZ!Box-Ereignisprotokoll verweigert den Zugriff.")
-            resp.raise_for_status()
-            root = ET.fromstring(await resp.text())
+            log_url = urljoin(f"http://{self.host}:{self.port}/", log_path.lstrip("/"))
+            async with session.get(log_url) as resp:
+                if resp.status in (401, 403):
+                    raise ConfigEntryAuthFailed("FRITZ!Box-Ereignisprotokoll verweigert den Zugriff.")
+                resp.raise_for_status()
+                root = ET.fromstring(await resp.text())
 
-        if self._device_log_events is None:
-            stored = await self._device_log_store.async_load()
-            self._device_log_events = stored if isinstance(stored, list) else []
+            if self._device_log_events is None:
+                stored = await self._device_log_store.async_load()
+                self._device_log_events = stored if isinstance(stored, list) else []
 
-        known = {
-            (event.get("id"), event.get("date"), event.get("time"), event.get("group"), event.get("message"))
-            for event in self._device_log_events
-        }
-        added = []
-        for node in root.iter():
-            if local(node.tag).lower() != "event":
-                continue
-            fields = {
-                local(child.tag).lower(): (child.text or "").strip()
-                for child in node
+            known = {
+                (event.get("id"), event.get("date"), event.get("time"), event.get("group"), event.get("message"))
+                for event in self._device_log_events
             }
-            if not fields.get("msg"):
-                continue
-            event = {
-                "id": fields.get("id"),
-                "group": fields.get("group"),
-                "date": fields.get("date"),
-                "time": fields.get("time"),
-                "message": fields.get("msg"),
-            }
-            key = (event["id"], event["date"], event["time"], event["group"], event["message"])
-            if key not in known:
-                known.add(key)
-                added.append(event)
+            added = []
+            for node in root.iter():
+                if local(node.tag).lower() != "event":
+                    continue
+                fields = {
+                    local(child.tag).lower(): (child.text or "").strip()
+                    for child in node
+                }
+                if not fields.get("msg"):
+                    continue
+                event = {
+                    "id": fields.get("id"),
+                    "group": fields.get("group"),
+                    "date": fields.get("date"),
+                    "time": fields.get("time"),
+                    "message": fields.get("msg"),
+                }
+                key = (event["id"], event["date"], event["time"], event["group"], event["message"])
+                if key not in known:
+                    known.add(key)
+                    added.append(event)
 
-        if added:
-            self._device_log_events.extend(added)
-            self._device_log_events = self._device_log_events[-1000:]
-            await self._device_log_store.async_save(self._device_log_events)
-        return self._device_log_events[-200:]
+            if added:
+                self._device_log_events.extend(added)
+                self._device_log_events = self._device_log_events[-1000:]
+                await self._device_log_store.async_save(self._device_log_events)
+            return self._device_log_events[-200:]
+
 
     async def _track_connection_events(self, data):
         """Detect GPON resynchronizations and retain the observation window."""
@@ -652,7 +654,7 @@ class GponCoordinator(DataUpdateCoordinator):
                 raise UpdateFailed("Keine Daten von X_AVM-DE_WANFiber erhalten.")
             await self._track_connection_events(data)
             try:
-                data["_device_log_events"] = await self._fetch_device_log(session)
+                data["_device_log_events"] = await self._fetch_device_log()
                 data["_device_log_available"] = True
             except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, UpdateFailed) as err:
                 _LOGGER.debug("FRITZ!Box-Ereignisprotokoll nicht verfügbar: %s", err)
