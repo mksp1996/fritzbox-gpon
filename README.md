@@ -1,3 +1,6 @@
+## 0.1.55
+- Ergänzt den Abruf des strukturierten FRITZ!Box-Ereignisprotokolls über den TR-064-Dienst DeviceInfo. Neue Ereignisse werden anhand ihrer Merkmale erkannt und dauerhaft in Home Assistant gespeichert (maximal 1.000 Einträge); die letzten 200 Ereignisse und der Abrufstatus werden als Diagnoseattribute des Resynchronisierungs-Sensors bereitgestellt. Die tatsächliche Erkennung spezifischer GPON-Ausfallmeldungen muss anhand des Ereignisprotokolls der jeweiligen FRITZ!Box-Firmware validiert werden.
+
 ## 0.1.54
 - Korrigiert die Verfügbarkeitsberechnung: Ausfallzeiten werden nur innerhalb des tatsächlich überwachten Zeitraums und des jeweiligen Statistikfensters berücksichtigt. Die aufsummierte Ausfallzeit wird gegen die beobachtete Zeit begrenzt; bei noch fehlender Beobachtungsdauer wird kein künstlicher Verfügbarkeitswert von 0 oder 100 % angezeigt.
 - Ein fehlgeschlagener Startabruf beginnt nicht mehr fälschlich den Statistik-Zeitraum. Die Überwachung startet erst nach einem erfolgreichen TR-064-Datenabruf.
