@@ -1,3 +1,6 @@
+## 0.1.56
+- Trennt die Glasfaser-Auslastung im Cockpit in zwei eigenständige Diagramme: eigener Anteil (Download/Upload) und gesamte Segment-Auslastung (Download/Upload). Die bereits vorhandenen FRITZ!OS-Messreihen werden dafür getrennt dargestellt; die zugrunde liegenden Sensoren und Messwerte bleiben unverändert.
+
 ## 0.1.55
 - Ergänzt den Abruf des strukturierten FRITZ!Box-Ereignisprotokolls über den TR-064-Dienst DeviceInfo. Neue Ereignisse werden anhand ihrer Merkmale erkannt und dauerhaft in Home Assistant gespeichert (maximal 1.000 Einträge); die letzten 200 Ereignisse und der Abrufstatus werden als Diagnoseattribute des Resynchronisierungs-Sensors bereitgestellt. Die tatsächliche Erkennung spezifischer GPON-Ausfallmeldungen muss anhand des Ereignisprotokolls der jeweiligen FRITZ!Box-Firmware validiert werden.
 
