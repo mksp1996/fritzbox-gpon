@@ -1,3 +1,6 @@
+## 0.1.59
+- Ergänzt die neuen SFP- und GPON-Diagnosesensoren im Cockpit. Die Übersicht sowie die Detailbereiche Optik, GPON und Statistik zeigen jetzt unter anderem SFP-Temperatur, Versorgungsspannung, Sendestrom, Steckverbinder, Verbindungsstatus, PON-ID, PLOAM-Status, Equalization Delay, GEM-Ports sowie OMCI-, Multicast- und Unicast-Zähler, FEC- und PON-Verschlüsselungsstatus getrennt nach Upstream/Downstream.
+
 ## 0.1.58
 - Ergänzt zusätzliche Sensoren aus den FRITZ!OS-SFP-Eigenschaften und ausgehandelten GPON-Werten: Versorgungsspannung, Sendestrom, Steckverbinder, PON-ID, PLOAM-Status, Equalization Delay, GEM-/OMCI-/Multicast-/Unicast-Zähler sowie FEC- und PON-Verschlüsselungsstatus getrennt nach Upstream/Downstream. Vorhandene TR-064-Werte werden durch FRITZ!OS-Diagnosewerte ergänzt, wenn verfügbar.
 
