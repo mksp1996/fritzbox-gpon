@@ -6,6 +6,7 @@ from .const import DOMAIN
 
 SENSORS = {
     "rx_power": ("Optische Empfangsleistung (RX)", "mdi:arrow-down-bold-circle-outline", "measurement", "dBm"),
+    "sfp_temperature": ("Glasfaser-Lasertemperatur", "mdi:thermometer", "measurement", "°C"),
     "tx_power": ("Optische Sendeleistung (TX)", "mdi:arrow-up-bold-circle-outline", "measurement", "dBm"),
     "rx_power_min": ("RX-Grenzwert Minimum", "mdi:arrow-down-bold", "measurement", "dBm"),
     "rx_power_max": ("RX-Grenzwert Maximum", "mdi:arrow-up-bold", "measurement", "dBm"),
