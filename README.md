@@ -1,3 +1,6 @@
+## 0.1.60
+- Behebt einen Darstellungsfehler im Cockpit: Der RX-Wellenlängen-Sensor erhält jetzt seine fehlende Metadaten-Zuordnung. Zusätzlich werden nicht zugeordnete Sensoren beim Rendern sicher übersprungen, statt die gesamte Dashboard-Seite zu unterbrechen.
+
 ## 0.1.59
 - Ergänzt die neuen SFP- und GPON-Diagnosesensoren im Cockpit. Die Übersicht sowie die Detailbereiche Optik, GPON und Statistik zeigen jetzt unter anderem SFP-Temperatur, Versorgungsspannung, Sendestrom, Steckverbinder, Verbindungsstatus, PON-ID, PLOAM-Status, Equalization Delay, GEM-Ports sowie OMCI-, Multicast- und Unicast-Zähler, FEC- und PON-Verschlüsselungsstatus getrennt nach Upstream/Downstream.
 
