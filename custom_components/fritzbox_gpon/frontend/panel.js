@@ -1,6 +1,16 @@
 const META = {
  connection_rate_down:["Download","download"],connection_rate_up:["Upload","upload"],
  rx_power:["RX-Leistung","target"],tx_power:["TX-Leistung","target"],
+ sfp_temperature:["SFP-Lasertemperatur","activity"],sfp_voltage:["SFP-Versorgungsspannung","activity"],
+ sfp_tx_bias_current:["SFP-Sendestrom","activity"],sfp_connector:["SFP-Steckverbinder","network"],
+ sfp_connection_status:["SFP-Verbindungsstatus","network"],pon_id:["PON-ID","barcode"],
+ ploam_status:["PLOAM-Status","network"],equalization_delay:["Equalization Delay","timer"],
+ gem_ports_upstream:["GEM-Ports Upstream","layers"],gem_ports_downstream:["GEM-Ports Downstream","layers"],
+ omci_packets_upstream:["OMCI-Pakete Upstream","chart"],omci_packets_downstream:["OMCI-Pakete Downstream","chart"],
+ multicast_packets_upstream:["Multicast-Pakete Upstream","network"],multicast_packets_downstream:["Multicast-Pakete Downstream","network"],
+ unicast_packets_upstream:["Unicast-Pakete Upstream","network"],unicast_packets_downstream:["Unicast-Pakete Downstream","network"],
+ fec_upstream:["FEC Upstream","activity"],fec_downstream:["FEC Downstream","activity"],
+ pon_encryption_upstream:["PON-Verschlüsselung Upstream","cpu"],pon_encryption_downstream:["PON-Verschlüsselung Downstream","cpu"],
  rx_power_min:["RX Minimum","activity"],rx_power_max:["RX Maximum","activity"],
  tx_power_min:["TX Minimum","activity"],tx_power_max:["TX Maximum","activity"],
  fiber_mode:["Glasfasermodus","wifi"],best_train_state:["Trainingsstatus","layers"],
@@ -154,7 +164,7 @@ recordMetricHistory(){
  section(title,ico,body){return '<article class="card"><h2>'+this.icon(ico)+title+'</h2>'+body+'</article>';}
  overview(){
  const optical=["rx_power","tx_power","rx_power_min","rx_power_max","tx_power_min","tx_power_max"].map(k=>this.row(k)).join("");
- const gpon=["module_manufacturer","module_type","gpon_serial","onu_id","tx_wavelength","gem_port_count","fiber_mode","best_train_state","minutes_in_showtime"].map(k=>this.row(k)).join("");
+ const gpon=["sfp_temperature","sfp_voltage","sfp_tx_bias_current","sfp_connector","sfp_connection_status","module_manufacturer","module_type","gpon_serial","onu_id","pon_id","ploam_status","equalization_delay","uni_type","tx_wavelength","rx_wavelength","gem_port_count","gem_ports_upstream","gem_ports_downstream","fiber_mode","best_train_state","minutes_in_showtime","fec_upstream","fec_downstream","pon_encryption_upstream","pon_encryption_downstream"].map(k=>this.row(k)).join("");
  const traffic=["traffic_download_bps","traffic_upload_bps","packets_received","packets_sent","packet_errors_received","resyncs"].map(k=>'<div class="stat"><small>'+META[k][0]+'</small><b>'+this.esc(this.val(k))+'</b></div>').join("");
  return '<div class="metrics">'+this.tile("connection_rate_down","blue")+this.tile("connection_rate_up","green")+this.tile("rx_power","blue")+this.tile("tx_power","green")+'</div>'+
  '<div class="grid"><div>'+this.section("Glasfaser-Auslastung","chart",'<h3 class="utilization-heading">Eigene Auslastung</h3>'+this.chart(["utilization_own_download_pct","utilization_own_upload_pct"])+'<div class="legend"><span><i class="legend-blue"></i> Eigener Download</span><span><i class="legend-green"></i> Eigener Upload</span></div><h3 class="utilization-heading">Gesamte Auslastung</h3>'+this.chart(["utilization_total_download_pct","utilization_total_upload_pct"])+'<div class="legend"><span><i class="legend-blue"></i> Gesamt Download</span><span><i class="legend-green"></i> Gesamt Upload</span></div>')+'</div><div>'+this.section("Verbindung","network",this.row("fiber_mode")+this.row("best_train_state")+this.row("minutes_in_showtime"))+'</div></div>'+
@@ -164,7 +174,7 @@ recordMetricHistory(){
  this.section("Intelligente Überwachung","activity",this.monitoringPanel())+
  this.section("Verfügbarkeit und Ausfallzeiten","chart",this.connectionStatisticsPanel())+this.section("Erweiterte Statistiken · letzte 24 Stunden","chart",this.metricStatistics());
  }
- detail(tab){const groups={optics:["rx_power","tx_power","rx_power_min","rx_power_max","tx_power_min","tx_power_max"],gpon:["fiber_mode","best_train_state","module_manufacturer","module_type","module_serial_number","gpon_serial","onu_id","uni_type","tx_wavelength","gem_port_count","minutes_in_showtime"],stats:["traffic_download_bps","traffic_upload_bps","bytes_received","bytes_sent","packets_received","packets_sent","packet_errors_received","packet_errors_sent","packets_multicast","resyncs"]};const title={optics:"Optische Signalwerte",gpon:"GPON / SFP Informationen",stats:"Statistik"}[tab];return this.section(title,tab==="optics"?"activity":tab==="gpon"?"cpu":"chart",(groups[tab]||[]).map(k=>this.row(k)).join("")||'<p class="empty">Keine passenden Sensoren verfügbar.</p>')+(tab==="stats"?this.section("Erweiterte Statistiken · letzte 24 Stunden","chart",this.metricStatistics())+this.section("Intelligente Überwachung","activity",this.monitoringPanel()):"");}
+ detail(tab){const groups={optics:["rx_power","tx_power","rx_power_min","rx_power_max","tx_power_min","tx_power_max","sfp_temperature","sfp_voltage","sfp_tx_bias_current","sfp_connector","sfp_connection_status"],gpon:["fiber_mode","best_train_state","module_manufacturer","module_type","module_serial_number","gpon_serial","onu_id","pon_id","ploam_status","equalization_delay","uni_type","tx_wavelength","rx_wavelength","gem_port_count","gem_ports_upstream","gem_ports_downstream","fec_upstream","fec_downstream","pon_encryption_upstream","pon_encryption_downstream","minutes_in_showtime"],stats:["traffic_download_bps","traffic_upload_bps","bytes_received","bytes_sent","packets_received","packets_sent","packet_errors_received","packet_errors_sent","packets_multicast","omci_packets_upstream","omci_packets_downstream","multicast_packets_upstream","multicast_packets_downstream","unicast_packets_upstream","unicast_packets_downstream","resyncs"]};const title={optics:"Optische Signalwerte",gpon:"GPON / SFP Informationen",stats:"Statistik"}[tab];return this.section(title,tab==="optics"?"activity":tab==="gpon"?"cpu":"chart",(groups[tab]||[]).map(k=>this.row(k)).join("")||'<p class="empty">Keine passenden Sensoren verfügbar.</p>')+(tab==="stats"?this.section("Erweiterte Statistiken · letzte 24 Stunden","chart",this.metricStatistics())+this.section("Intelligente Überwachung","activity",this.monitoringPanel()):"");}
  render(){
  if(!this._hass||!this.shadowRoot)return;
  const ids=Object.values(this._panel?.config?.entities||{}),found=ids.filter(id=>this._hass.states[id]&&!["unknown","unavailable"].includes(this._hass.states[id].state)).length;
