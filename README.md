@@ -1,3 +1,6 @@
+## 0.1.58
+- Ergänzt zusätzliche Sensoren aus den FRITZ!OS-SFP-Eigenschaften und ausgehandelten GPON-Werten: Versorgungsspannung, Sendestrom, Steckverbinder, PON-ID, PLOAM-Status, Equalization Delay, GEM-/OMCI-/Multicast-/Unicast-Zähler sowie FEC- und PON-Verschlüsselungsstatus getrennt nach Upstream/Downstream. Vorhandene TR-064-Werte werden durch FRITZ!OS-Diagnosewerte ergänzt, wenn verfügbar.
+
 ## 0.1.57
 - Ergänzt den Sensor „Glasfaser-Lasertemperatur“ in °C. Die Temperatur wird aus `data.lua?page=fiberFiber` und dem Feld `data.sfpProperties` (Eintrag „Interne Temperatur“) gelesen; fehlende oder nicht lesbare Werte bleiben unavailable.
 
