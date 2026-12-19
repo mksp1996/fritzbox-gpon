@@ -4,6 +4,11 @@ from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN
 
+# Keep recorder attributes bounded. Home Assistant stores state attributes with
+# every state change, so large diagnostic payloads must not be copied to entities.
+MAX_HISTORY_ATTRIBUTES = 200
+MAX_CONNECTION_EVENTS_ATTRIBUTES = 8
+
 SENSORS = {
     "rx_power": ("Optische Empfangsleistung (RX)", "mdi:arrow-down-bold-circle-outline", "measurement", "dBm"),
     "sfp_temperature": ("Glasfaser-Lasertemperatur", "mdi:thermometer", "measurement", "°C"),
@@ -37,7 +42,6 @@ SENSORS = {
     "module_serial_number": ("SFP-Seriennummer", "mdi:identifier", None, None),
     "tx_wavelength": ("Wellenlänge Senderichtung (TX)", "mdi:waveform", "measurement", "nm"),
     "rx_wavelength": ("Wellenlänge Empfangsrichtung (RX)", "mdi:waveform", "measurement", "nm"),
-    "rx_wavelength": ("Wellenlänge Empfangsrichtung (RX)", "mdi:waveform", "measurement", "nm"),
     "gpon_serial": ("GPON-Seriennummer", "mdi:identifier", None, None),
     "onu_id": ("ONU-ID", "mdi:identifier", None, None),
     "uni_type": ("UNI-Typ", "mdi:ethernet", None, None),
@@ -62,12 +66,16 @@ SENSORS = {
     "utilization_own_upload_pct": ("Eigener Glasfaser-Anteil Upload", "mdi:chart-line", "measurement", "%"),
     "utilization_own_theoretical_max_upload_pct": ("Eigener Anteil theoretisches Maximum Upload", "mdi:chart-line", "measurement", "%"),
 }
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = hass.data[DOMAIN][entry.entry_id]
     async_add_entities([GponSensor(coordinator, entry, key, meta) for key, meta in SENSORS.items()])
 
+
 class GponSensor(CoordinatorEntity, SensorEntity):
     _attr_has_entity_name = True
+
     def __init__(self, coordinator, entry, key, meta):
         super().__init__(coordinator)
         self.key = key
@@ -79,11 +87,17 @@ class GponSensor(CoordinatorEntity, SensorEntity):
             else UnitOfDataRate.GIGABITS_PER_SECOND if key in {"connection_rate_down", "connection_rate_up"}
             else unit
         )
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)},
-            name="FRITZ!Box GPON", manufacturer="AVM", model="FRITZ!Box 5590 Fiber WANFiber")
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name="FRITZ!Box GPON",
+            manufacturer="AVM",
+            model="FRITZ!Box 5590 Fiber WANFiber",
+        )
+
     @property
     def available(self):
         return super().available and self.key in self.coordinator.data
+
     @property
     def native_value(self):
         item = self.coordinator.data.get(self.key)
@@ -95,21 +109,37 @@ class GponSensor(CoordinatorEntity, SensorEntity):
         if self.key in {"traffic_download_bps", "traffic_upload_bps"} and value is not None:
             return value / 1_000_000
         return value
+
     @property
     def extra_state_attributes(self):
-        item = self.coordinator.data.get(self.key)
-        return {
+        data = self.coordinator.data
+        item = data.get(self.key)
+        attrs = {
             "tr064_field": item.get("source") if isinstance(item, dict) else None,
-            "raw_gpon_fields": self.coordinator.data.get("_raw_attributes", {}),
-            "returned_fields": self.coordinator.data.get("_available_fields", []),
-            "history": item.get("history") if isinstance(item, dict) else None,
-            "history_timestamps": item.get("history_timestamps") if isinstance(item, dict) else None,
-            "sample_interval_ms": item.get("sample_interval_ms") if isinstance(item, dict) else None,
-            "last_sample_time": item.get("last_sample_time") if isinstance(item, dict) else None,
-            "fiber_connection_status": self.coordinator.data.get("_fiber_connection_status"),
-            "last_reconnect": self.coordinator.data.get("_last_reconnect"),
-            "connection_events": self.coordinator.data.get("_connection_events", []) if self.key == "resyncs" else None,
-            "connection_statistics": self.coordinator.data.get("_connection_statistics", {}) if self.key == "resyncs" else None,
-            "device_log_available": self.coordinator.data.get("_device_log_available") if self.key == "resyncs" else None,
-            "device_log_events": self.coordinator.data.get("_device_log_events", []) if self.key == "resyncs" else None,
         }
+
+        # Only chart-backed utilization entities need the sampled arrays. Keep a
+        # small recent window so Recorder never receives multi-day JSON payloads.
+        if self.key.startswith("utilization_") and isinstance(item, dict):
+            history = item.get("history")
+            timestamps = item.get("history_timestamps")
+            if isinstance(history, list) and isinstance(timestamps, list):
+                attrs["history"] = history[-MAX_HISTORY_ATTRIBUTES:]
+                attrs["history_timestamps"] = timestamps[-MAX_HISTORY_ATTRIBUTES:]
+            if item.get("sample_interval_ms") is not None:
+                attrs["sample_interval_ms"] = item["sample_interval_ms"]
+            if item.get("last_sample_time") is not None:
+                attrs["last_sample_time"] = item["last_sample_time"]
+
+        # Keep connection monitoring attributes on the resync counter only.
+        # Full raw TR-064 payloads and device-log messages are intentionally not
+        # copied into Recorder attributes; they caused repeated >16 KiB warnings.
+        if self.key == "resyncs":
+            attrs.update({
+                "fiber_connection_status": data.get("_fiber_connection_status"),
+                "last_reconnect": data.get("_last_reconnect"),
+                "connection_events": data.get("_connection_events", [])[-MAX_CONNECTION_EVENTS_ATTRIBUTES:],
+                "connection_statistics": data.get("_connection_statistics", {}),
+                "device_log_available": data.get("_device_log_available"),
+            })
+        return attrs
