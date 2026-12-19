@@ -197,6 +197,12 @@ class GponCoordinator(DataUpdateCoordinator):
 
         fiber_data = reply.get("data", {}) if isinstance(reply, dict) else {}
         data = {}
+        if "isConnected" in fiber_data:
+            data["sfp_connection_status"] = {
+                "value": "Verbunden" if fiber_data.get("isConnected") else "Getrennt",
+                "unit": None,
+                "source": "data.lua?page=fiberFiber (data.isConnected)",
+            }
 
         # SFP optical diagnostics shown by FRITZ!OS. Several of these are
         # also available through TR-064; values from this page fill gaps and
