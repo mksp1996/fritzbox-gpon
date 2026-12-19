@@ -1,6 +1,3 @@
-## 0.1.62
-- Ergänzt den Abruf der zusätzlichen FRITZ!OS-Übersichtsdaten über `data.lua?page=inetOv`: PON-Seriennummer, Netzbetreiber-Hersteller und -Versionsnummer, Glasfaser-Status, Verbindungsdauer und -typ sowie Downstream-/Upstream-Datenrate. Laser-Temperatur, Laser-Versorgungsspannung, SFP-Steckverbinder und PON-ID werden aus derselben Übersicht übernommen, sofern verfügbar. Die vorhandenen Sensoren und Entity-IDs bleiben erhalten; neue Angaben erhalten eigene Sensoren.
-
 ## 0.1.61
 - Behebt die wiederholten Recorder-Warnungen zu übergroßen GPON-Sensorattributen. Die vollständigen TR-064-Rohdaten werden nicht mehr bei jedem Sensorzustand dupliziert; Verlaufsattribute der Auslastungssensoren und Verbindungsereignisse werden für Home Assistant begrenzt. Die dauerhafte Verlaufsspeicherung bleibt davon getrennt erhalten; die Entity-IDs und Messwerte bleiben unverändert.
 
