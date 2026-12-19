@@ -7,6 +7,7 @@ from .const import DOMAIN
 SENSORS = {
     "rx_power": ("Optische Empfangsleistung (RX)", "mdi:arrow-down-bold-circle-outline", "measurement", "dBm"),
     "sfp_temperature": ("Glasfaser-Lasertemperatur", "mdi:thermometer", "measurement", "°C"),
+    "sfp_connection_status": ("Glasfaser-SFP-Verbindungsstatus", "mdi:lan-connect", None, None),
     "sfp_voltage": ("SFP-Versorgungsspannung", "mdi:flash", "measurement", "V"),
     "sfp_tx_bias_current": ("SFP-Sendestrom", "mdi:current-dc", "measurement", "mA"),
     "sfp_connector": ("SFP-Steckverbinder", "mdi:ethernet", None, None),
