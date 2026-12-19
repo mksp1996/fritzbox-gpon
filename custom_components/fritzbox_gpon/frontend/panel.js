@@ -17,7 +17,7 @@ const META = {
  minutes_in_showtime:["Showtime","timer"],module_manufacturer:["Hersteller","factory"],
  module_type:["Modultyp","cpu"],module_serial_number:["SFP-Seriennummer","barcode"],
  gpon_serial:["GPON-Seriennummer","barcode"],onu_id:["ONU-ID","user"],uni_type:["UNI-Typ","network"],
- tx_wavelength:["Wellenlänge","activity"],gem_port_count:["GEM Ports","layers"],
+ tx_wavelength:["Wellenlänge TX","activity"],rx_wavelength:["Wellenlänge RX","activity"],gem_port_count:["GEM Ports","layers"],
  traffic_download_bps:["Aktueller Download","download"],traffic_upload_bps:["Aktueller Upload","upload"],
  packets_received:["Empfangene Pakete","layers"],packets_sent:["Gesendete Pakete","layers"],
  packet_errors_received:["Empfangsfehler","alert"],packet_errors_sent:["Sendefehler","alert"],
@@ -62,7 +62,7 @@ class FritzboxGponPanel extends HTMLElement {
   return new Intl.NumberFormat("de-DE",{maximumFractionDigits:Math.abs(n)<10?2:1}).format(n)+(u?" "+u:"");
  }
  esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
- row(k){if(!this.entity(k))return "";return '<div class="row"><span>'+this.esc(META[k][0])+'</span><b>'+this.esc(this.val(k))+'</b></div>';}
+ row(k){if(!META[k]||!this.entity(k))return "";return '<div class="row"><span>'+this.esc(META[k][0])+'</span><b>'+this.esc(this.val(k))+'</b></div>';}
  tile(k,t){return '<button type="button" class="metric '+t+'" data-metric="'+k+'" aria-label="Verlauf für '+META[k][0]+' öffnen"><div class="mi">'+this.icon(META[k][1])+'</div><div><small>'+META[k][0]+'</small><strong>'+this.esc(this.val(k))+'</strong><em>Verlauf anzeigen</em></div><i class="spark"></i></button>';}
 recordMetricHistory(){
   if(!this._hass||!this._panel)return;
