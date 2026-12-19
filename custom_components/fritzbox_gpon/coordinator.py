@@ -195,27 +195,101 @@ class GponCoordinator(DataUpdateCoordinator):
                 except (ValueError, aiohttp.ContentTypeError) as err:
                     raise UpdateFailed("SFP-Statusseite lieferte kein gültiges JSON.") from err
 
-        properties = reply.get("data", {}).get("sfpProperties", []) if isinstance(reply, dict) else []
-        for prop in properties:
-            if not isinstance(prop, dict) or prop.get("title") != "Interne Temperatur":
+        fiber_data = reply.get("data", {}) if isinstance(reply, dict) else {}
+        data = {}
+
+        # SFP optical diagnostics shown by FRITZ!OS. Several of these are
+        # also available through TR-064; values from this page fill gaps and
+        # provide the additional DOM diagnostics.
+        sfp_map = {
+            "Interne Temperatur": ("sfp_temperature", "°C"),
+            "Interne Versorgungsspannung": ("sfp_voltage", "V"),
+            "Sendestrom": ("sfp_tx_bias_current", "mA"),
+            "Sendeleistung": ("tx_power", "dBm"),
+            "Empfangsleistung": ("rx_power", "dBm"),
+            "Wellenlänge Gesendet": ("tx_wavelength", "nm"),
+            "Wellenlänge Empfangen": ("rx_wavelength", "nm"),
+            "Steckverbinder": ("sfp_connector", None),
+            "SFP-Modul": ("module_type", None),
+        }
+        for prop in fiber_data.get("sfpProperties", []):
+            if not isinstance(prop, dict):
                 continue
+            mapping = sfp_map.get(prop.get("title"))
+            if not mapping:
+                continue
+            key, unit = mapping
             raw_value = prop.get("val")
             if raw_value is None:
-                break
-            # FRITZ!OS returns a display string such as "45.2 °C".
-            numeric = str(raw_value).replace("°C", "").replace(",", ".").strip()
-            try:
-                temperature = float(numeric)
-            except ValueError as err:
-                raise UpdateFailed(f"Ungültiger SFP-Temperaturwert: {raw_value}") from err
-            return {
-                "sfp_temperature": {
-                    "value": temperature,
-                    "unit": "°C",
-                    "source": "data.lua?page=fiberFiber (data.sfpProperties)",
-                }
+                continue
+            if unit:
+                numeric = str(raw_value).replace(unit, "").replace(",", ".").strip()
+                try:
+                    value = float(numeric)
+                except ValueError:
+                    _LOGGER.debug("SFP-Eigenschaft %s ist kein Zahlenwert: %s", prop.get("title"), raw_value)
+                    continue
+            else:
+                value = str(raw_value).strip()
+            data[key] = {"value": value, "unit": unit, "source": "data.lua?page=fiberFiber (data.sfpProperties)"}
+
+        # Negotiated GPON values, including directional counters and states.
+        negotiated_map = {
+            "UNI Interface": ("uni_type", None),
+            "PON-ID": ("pon_id", None),
+            "ONU ID": ("onu_id", None),
+            "PON-Seriennummer": ("gpon_serial", None),
+            "PLOAM Status": ("ploam_status", None),
+            "Equalization Delay": ("equalization_delay", "Bits"),
+        }
+        for prop in fiber_data.get("negotiatedValues", []):
+            if not isinstance(prop, dict):
+                continue
+            title = prop.get("title")
+            raw_value = prop.get("val")
+            if title in negotiated_map and raw_value is not None and not isinstance(raw_value, dict):
+                key, unit = negotiated_map[title]
+                numeric = str(raw_value).replace(",", ".").strip()
+                if unit:
+                    try:
+                        value = float(numeric)
+                    except ValueError:
+                        continue
+                else:
+                    value = str(raw_value).strip()
+                data[key] = {"value": value, "unit": unit, "source": "data.lua?page=fiberFiber (data.negotiatedValues)"}
+
+            directional = {
+                "GEM Ports": ("gem_ports", "ports", "measurement"),
+                "OMCI Pakete": ("omci_packets", "packets", "total_increasing"),
+                "Multicast Pakete": ("multicast_packets", "packets", "total_increasing"),
+                "Unicast Pakete": ("unicast_packets", "packets", "total_increasing"),
             }
-        return {}
+            if title in directional and isinstance(raw_value, dict):
+                prefix, unit, _state_class = directional[title]
+                for direction, suffix in (("us", "upstream"), ("ds", "downstream")):
+                    raw_direction = raw_value.get(direction)
+                    if raw_direction in (None, ""):
+                        continue
+                    try:
+                        value = int(raw_direction)
+                    except (TypeError, ValueError):
+                        value = str(raw_direction).strip()
+                    data[f"{prefix}_{suffix}"] = {
+                        "value": value, "unit": unit,
+                        "source": f"data.lua?page=fiberFiber (data.negotiatedValues: {title}.{direction})",
+                    }
+            elif title in {"FEC", "PON-Verschlüsselung"} and isinstance(raw_value, dict):
+                prefix = "fec" if title == "FEC" else "pon_encryption"
+                for direction, suffix in (("us", "upstream"), ("ds", "downstream")):
+                    state = raw_value.get(direction)
+                    if state not in (None, ""):
+                        data[f"{prefix}_{suffix}"] = {
+                            "value": str(state).strip(),
+                            "unit": None,
+                            "source": f"data.lua?page=fiberFiber (data.negotiatedValues: {title}.{direction})",
+                        }
+        return data
 
     async def _fetch_utilization(self):
         """Read the same local segment-monitor endpoint used by the FRITZ!Box UI."""
