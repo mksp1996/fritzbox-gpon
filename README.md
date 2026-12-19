@@ -1,3 +1,6 @@
+## 0.1.57
+- Ergänzt den Sensor „Glasfaser-Lasertemperatur“ in °C. Die Temperatur wird aus `data.lua?page=fiberFiber` und dem Feld `data.sfpProperties` (Eintrag „Interne Temperatur“) gelesen; fehlende oder nicht lesbare Werte bleiben unavailable.
+
 ## 0.1.56
 - Trennt die Glasfaser-Auslastung im Cockpit in zwei eigenständige Diagramme: eigener Anteil (Download/Upload) und gesamte Segment-Auslastung (Download/Upload). Die bereits vorhandenen FRITZ!OS-Messreihen werden dafür getrennt dargestellt; die zugrunde liegenden Sensoren und Messwerte bleiben unverändert.
 
