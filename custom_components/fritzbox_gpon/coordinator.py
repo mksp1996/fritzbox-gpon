@@ -180,6 +180,43 @@ class GponCoordinator(DataUpdateCoordinator):
             }
         return levels
 
+    async def _fetch_sfp_temperature(self):
+        """Read the SFP internal temperature from FRITZ!OS fiberFiber data."""
+        async with aiohttp.ClientSession(timeout=self.timeout) as session:
+            sid = await self._get_web_sid(session)
+            url = f"{self.web_base_url}/data.lua"
+            payload = {"sid": sid, "page": "fiberFiber", "xhrId": "all", "xhr": "1"}
+            async with session.post(url, data=payload) as resp:
+                if resp.status in (401, 403):
+                    raise UpdateFailed(f"SFP-Statusseite verweigert Zugriff (HTTP {resp.status}).")
+                resp.raise_for_status()
+                try:
+                    reply = await resp.json(content_type=None)
+                except (ValueError, aiohttp.ContentTypeError) as err:
+                    raise UpdateFailed("SFP-Statusseite lieferte kein gültiges JSON.") from err
+
+        properties = reply.get("data", {}).get("sfpProperties", []) if isinstance(reply, dict) else []
+        for prop in properties:
+            if not isinstance(prop, dict) or prop.get("title") != "Interne Temperatur":
+                continue
+            raw_value = prop.get("val")
+            if raw_value is None:
+                break
+            # FRITZ!OS returns a display string such as "45.2 °C".
+            numeric = str(raw_value).replace("°C", "").replace(",", ".").strip()
+            try:
+                temperature = float(numeric)
+            except ValueError as err:
+                raise UpdateFailed(f"Ungültiger SFP-Temperaturwert: {raw_value}") from err
+            return {
+                "sfp_temperature": {
+                    "value": temperature,
+                    "unit": "°C",
+                    "source": "data.lua?page=fiberFiber (data.sfpProperties)",
+                }
+            }
+        return {}
+
     async def _fetch_utilization(self):
         """Read the same local segment-monitor endpoint used by the FRITZ!Box UI."""
         timeout = aiohttp.ClientTimeout(total=15)
@@ -630,6 +667,12 @@ class GponCoordinator(DataUpdateCoordinator):
                 # Keep TR-064 sensors working even if the undocumented web API is unavailable.
                 # Log at warning level so the reason is visible without enabling debug logging.
                 _LOGGER.warning("Glasfaser-Auslastung über FRITZ!OS-API nicht verfügbar: %s", err)
+
+            # Read the SFP module's internal temperature from the FRITZ!OS fiber page.
+            try:
+                data.update(await self._fetch_sfp_temperature())
+            except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ValueError, UpdateFailed) as err:
+                _LOGGER.warning("SFP-Lasertemperatur über FRITZ!OS nicht verfügbar: %s", err)
 
             # Estimate local WAN traffic from deltas of cumulative byte counters.
             # This is not the provider's total GPON/PON utilization graph.
