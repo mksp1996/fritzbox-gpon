@@ -326,7 +326,7 @@ class GponCoordinator(DataUpdateCoordinator):
             if numeric:
                 normalized = value.replace(",", ".")
                 import re
-                match = re.search(r"-?\\d+(?:\\.\\d+)?", normalized)
+                match = re.search(r"-?\d+(?:\.\d+)?", normalized)
                 if not match:
                     return
                 value = float(match.group(0))
@@ -365,7 +365,7 @@ class GponCoordinator(DataUpdateCoordinator):
             elif label == "versorgungsspannung des lasers:":
                 add("sfp_voltage", value, "V", True)
 
-        for item in root.get("connectionData", {}).get("details", []):
+        for item in root.get("infoMiddle", {}).get("details", []):
             if isinstance(item, dict) and (item.get("text") or "").strip().lower() == "glasfaser-internet:":
                 add("fiber_connection_state", item.get("value"))
         details = root.get("infoMiddle", {}).get("details", [])
