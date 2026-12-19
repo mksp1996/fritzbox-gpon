@@ -297,6 +297,91 @@ class GponCoordinator(DataUpdateCoordinator):
                         }
         return data
 
+
+    async def _fetch_inet_overview(self):
+        """Read additional SFP/provider details from the FRITZ!OS inetOv page."""
+        async with aiohttp.ClientSession(timeout=self.timeout) as session:
+            sid = await self._get_web_sid(session)
+            async with session.post(
+                f"{self.web_base_url}/data.lua",
+                data={"sid": sid, "page": "inetOv", "xhrId": "all", "xhr": "1"},
+            ) as resp:
+                if resp.status in (401, 403):
+                    raise UpdateFailed(f"Glasfaser-Übersicht verweigert Zugriff (HTTP {resp.status}).")
+                resp.raise_for_status()
+                try:
+                    reply = await resp.json(content_type=None)
+                except (ValueError, aiohttp.ContentTypeError) as err:
+                    raise UpdateFailed("Glasfaser-Übersicht lieferte kein gültiges JSON.") from err
+
+        root = reply.get("data", {}).get("connectionData", {}) if isinstance(reply, dict) else {}
+        result = {}
+
+        def add(key, value, unit=None, numeric=False):
+            if value is None:
+                return
+            value = str(value).strip()
+            if not value:
+                return
+            if numeric:
+                normalized = value.replace(",", ".")
+                import re
+                match = re.search(r"-?\\d+(?:\\.\\d+)?", normalized)
+                if not match:
+                    return
+                value = float(match.group(0))
+            result[key] = {"value": value, "unit": unit, "source": "data.lua?page=inetOv"}
+
+        # The overview page groups provider and SFP properties in nested details.
+        for item in root.get("infoRight", {}).get("details", []):
+            if not isinstance(item, dict):
+                continue
+            label = (item.get("text") or "").strip().lower()
+            if label == "hersteller/modell:":
+                add("provider_manufacturer", item.get("value"))
+            elif label == "versionsnummer":
+                add("provider_version", item.get("value"))
+        provider_details = root.get("infoRight", {}).get("moreDetails", {}).get("details", [])
+        if isinstance(provider_details, dict):
+            provider_details = provider_details.values()
+        for item in provider_details:
+            if isinstance(item, dict) and (item.get("text") or "").strip().lower() == "ponid:":
+                add("pon_id", item.get("value"))
+
+        sfp_details = root.get("infoLeft", {}).get("moreDetails", {}).get("details", [])
+        if isinstance(sfp_details, dict):
+            sfp_details = sfp_details.values()
+        for item in sfp_details:
+            if not isinstance(item, dict):
+                continue
+            label = (item.get("text") or "").strip().lower()
+            value = item.get("value")
+            if label == "pon-seriennummer:":
+                add("pon_serial_number", value)
+            elif label == "steckverbinder:":
+                add("sfp_connector", value)
+            elif label == "lasertemperatur:":
+                add("sfp_temperature", value, "°C", True)
+            elif label == "versorgungsspannung des lasers:":
+                add("sfp_voltage", value, "V", True)
+
+        for item in root.get("connectionData", {}).get("details", []):
+            if isinstance(item, dict) and (item.get("text") or "").strip().lower() == "glasfaser-internet:":
+                add("fiber_connection_state", item.get("value"))
+        details = root.get("infoMiddle", {}).get("details", [])
+        for item in details:
+            if not isinstance(item, dict):
+                continue
+            label = (item.get("text") or "").strip().lower()
+            if label == "verbindungsdauer:":
+                add("fiber_connection_duration", item.get("value"))
+            elif label == "verbindungstyp:":
+                add("fiber_connection_type", item.get("value"))
+
+        add("fiber_downstream_rate", root.get("dsRate"), "Gbit/s", True)
+        add("fiber_upstream_rate", root.get("usRate"), "Gbit/s", True)
+        return result
+
     async def _fetch_utilization(self):
         """Read the same local segment-monitor endpoint used by the FRITZ!Box UI."""
         timeout = aiohttp.ClientTimeout(total=15)
@@ -753,6 +838,16 @@ class GponCoordinator(DataUpdateCoordinator):
                 data.update(await self._fetch_sfp_temperature())
             except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ValueError, UpdateFailed) as err:
                 _LOGGER.warning("SFP-Lasertemperatur über FRITZ!OS nicht verfügbar: %s", err)
+
+            # Supplement diagnostics with values shown on the FRITZ!OS inetOv overview.
+            try:
+                overview = await self._fetch_inet_overview()
+                for key, item in overview.items():
+                    # Keep already populated live readings unless the overview supplies a value.
+                    if item.get("value") is not None:
+                        data[key] = item
+            except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ValueError, UpdateFailed) as err:
+                _LOGGER.warning("Zusätzliche Glasfaser-Details über FRITZ!OS-Übersicht nicht verfügbar: %s", err)
 
             # Estimate local WAN traffic from deltas of cumulative byte counters.
             # This is not the provider's total GPON/PON utilization graph.
