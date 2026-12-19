@@ -1,3 +1,6 @@
+## 0.1.62
+- Ändert das Symbol des FRITZ!Box-GPON-Cockpits in der Home-Assistant-Seitenleiste auf das Glasfaser-Symbol (`mdi:fiber-optic`). Funktionalität, Sensoren und Messwerte bleiben unverändert.
+
 ## 0.1.61
 - Behebt die wiederholten Recorder-Warnungen zu übergroßen GPON-Sensorattributen. Die vollständigen TR-064-Rohdaten werden nicht mehr bei jedem Sensorzustand dupliziert; Verlaufsattribute der Auslastungssensoren und Verbindungsereignisse werden für Home Assistant begrenzt. Die dauerhafte Verlaufsspeicherung bleibt davon getrennt erhalten; die Entity-IDs und Messwerte bleiben unverändert.
 
