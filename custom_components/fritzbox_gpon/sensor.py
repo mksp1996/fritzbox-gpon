@@ -16,6 +16,8 @@ SENSORS = {
     "sfp_voltage": ("SFP-Versorgungsspannung", "mdi:flash", "measurement", "V"),
     "sfp_tx_bias_current": ("SFP-Sendestrom", "mdi:current-dc", "measurement", "mA"),
     "sfp_connector": ("SFP-Steckverbinder", "mdi:ethernet", None, None),
+    "olt_manufacturer": ("OLT-Hersteller / Netzbetreiber", "mdi:domain", None, None),
+    "olt_version": ("OLT-Versionsnummer", "mdi:counter", None, None),
     "pon_id": ("PON-ID", "mdi:identifier", None, None),
     "ploam_status": ("PLOAM-Status", "mdi:lan-check", None, None),
     "equalization_delay": ("GPON Equalization Delay", "mdi:timer-outline", "measurement", "Bits"),
