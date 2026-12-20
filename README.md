@@ -1,3 +1,6 @@
+## 0.1.64
+- Ergänzt einen eigenen Navigationspunkt „Glasfaser“ mit einer grafischen Darstellung der Verbindung zwischen FRITZ!Box, Glasfaserstrecke und Netzbetreiber. Empfangs-/Senderaten, optische Pegel, Wellenlängen sowie verfügbare SFP-/GPON-Anschlussdaten werden aus den vorhandenen Sensoren übernommen. Das Layout unterstützt helles und dunkles Design.
+
 ## 0.1.63
 - Nimmt die Änderung des Sidebar-Symbols aus 0.1.62 zurück, da das verwendete Glasfaser-Symbol in Home Assistant nicht verfügbar ist. Das bisherige Sidebar-Symbol wird wieder verwendet.
 
