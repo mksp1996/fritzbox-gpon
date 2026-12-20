@@ -39,7 +39,7 @@ const ICONS={
  barcode:'<path d="M4 5v14m4-14v14m3-14v14m4-14v14m2-14v14m3-14v14"/>',
  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
  network:'<circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="m11 7-5 10m7-10 5 10M7 19h10"/>',
- fiber:'<path d="M4 20h16M7 20V9m5 11V4m5 16v-8M7 9l-3-3m3 3 3-3m2-2-3-3m3 3 3-3m2 11-3-3m3 3 3-3"/>'',
+ fiber:'<path d="M4 20h16M7 20V9m5 11V4m5 16v-8M7 9l-3-3m3 3 3-3m2-2-3-3m3 3 3-3m2 11-3-3m3 3 3-3"/>',
  alert:'<path d="m12 3 10 18H2L12 3Zm0 6v5m0 3h.01"/>',
  refresh:'<path d="M20 7v5h-5M4 17v-5h5m-4-3a8 8 0 0 1 13-3l2 1m-16 8-2 2"/>',
  chart:'<path d="M3 3v18h18M7 14l4-4 4 3 6-7"/>',
