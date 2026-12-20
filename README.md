@@ -1,3 +1,6 @@
+## 0.1.63
+- Nimmt die Änderung des Sidebar-Symbols aus 0.1.62 zurück, da das verwendete Glasfaser-Symbol in Home Assistant nicht verfügbar ist. Das bisherige Sidebar-Symbol wird wieder verwendet.
+
 ## 0.1.62
 - Ändert das Symbol des FRITZ!Box-GPON-Cockpits in der Home-Assistant-Seitenleiste auf das Glasfaser-Symbol (`mdi:fiber-optic`). Funktionalität, Sensoren und Messwerte bleiben unverändert.
 
