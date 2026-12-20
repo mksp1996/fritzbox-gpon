@@ -181,12 +181,7 @@ class GponCoordinator(DataUpdateCoordinator):
         return levels
 
     async def _fetch_olt_information(self):
-        """Read OLT/operator details from the FRITZ!OS internet overview.
-
-        Deliberately inspect only connectionData.infoRight: SFP vendor data
-        belongs to the optical module and must never be shown as the network
-        operator.
-        """
+        """Read OLT/operator details from the exact FRITZ!OS inetOv response."""
         async with aiohttp.ClientSession(timeout=self.timeout) as session:
             sid = await self._get_web_sid(session)
             url = f"{self.web_base_url}/data.lua"
@@ -202,44 +197,46 @@ class GponCoordinator(DataUpdateCoordinator):
 
         root = reply.get("data", {}) if isinstance(reply, dict) else {}
         connection = root.get("connectionData", {}) if isinstance(root, dict) else {}
-        operator_section = connection.get("infoRight", {}) if isinstance(connection, dict) else {}
+        info_right = connection.get("infoRight", {}) if isinstance(connection, dict) else {}
+        data = {}
 
-        def normalized(value):
-            return "".join(ch for ch in str(value).lower() if ch.isalnum())
+        # FRITZ!OS uses {text: label, value: content} rows here.
+        for item in info_right.get("details", []) if isinstance(info_right, dict) else []:
+            if not isinstance(item, dict):
+                continue
+            label = str(item.get("text", "")).strip().rstrip(":").casefold()
+            value = item.get("value")
+            if value in (None, ""):
+                continue
+            if label == "hersteller/modell":
+                data["olt_manufacturer"] = {
+                    "value": str(value).strip(), "unit": None,
+                    "source": "data.lua?page=inetOv (connectionData.infoRight.details)",
+                }
+            elif label == "versionsnummer":
+                data["olt_version"] = {
+                    "value": str(value).strip(), "unit": None,
+                    "source": "data.lua?page=inetOv (connectionData.infoRight.details)",
+                }
 
-        wanted = {
-            "olt_manufacturer": {"herstellermodell", "hersteller", "modell", "manufacturer", "vendor", "oltmanufacturer"},
-            "olt_version": {"versionsnummer", "version", "versionnumber", "oltversion", "softwareversion"},
-        }
-        found = {}
-
-        def walk(node):
-            if isinstance(node, dict):
-                # FRITZ!OS may encode a row as {title/label, val/value}.
-                label = node.get("title", node.get("label", node.get("name", node.get("key"))))
-                value = node.get("val", node.get("value", node.get("text")))
-                if label is not None and value not in (None, "") and not isinstance(value, (dict, list)):
-                    label_key = normalized(label)
-                    for sensor_key, aliases in wanted.items():
-                        if label_key in aliases and sensor_key not in found:
-                            found[sensor_key] = str(value).strip()
-                for key, value in node.items():
-                    key_name = normalized(key)
-                    if value not in (None, "") and not isinstance(value, (dict, list)):
-                        for sensor_key, aliases in wanted.items():
-                            if key_name in aliases and sensor_key not in found:
-                                found[sensor_key] = str(value).strip()
-                    if isinstance(value, (dict, list)):
-                        walk(value)
-            elif isinstance(node, list):
-                for item in node:
-                    walk(item)
-
-        walk(operator_section)
-        return {
-            key: {"value": value, "unit": None, "source": "data.lua?page=inetOv (data.connectionData.infoRight)"}
-            for key, value in found.items() if value
-        }
+        # The PON-ID is in infoRight.moreDetails.details, not in the SFP
+        # manufacturer block on infoLeft.
+        more_details = info_right.get("moreDetails", {}) if isinstance(info_right, dict) else {}
+        pon_details = more_details.get("details", []) if isinstance(more_details, dict) else []
+        if isinstance(pon_details, dict):
+            pon_details = list(pon_details.values())
+        for item in pon_details if isinstance(pon_details, list) else []:
+            if not isinstance(item, dict):
+                continue
+            label = str(item.get("text", "")).strip().rstrip(":").casefold()
+            value = item.get("value")
+            if label in {"ponid", "pon-id"} and value not in (None, ""):
+                data["pon_id"] = {
+                    "value": str(value).strip(), "unit": None,
+                    "source": "data.lua?page=inetOv (connectionData.infoRight.moreDetails)",
+                }
+                break
+        return data
 
     async def _fetch_sfp_temperature(self):
         """Read the SFP internal temperature from FRITZ!OS fiberFiber data."""
