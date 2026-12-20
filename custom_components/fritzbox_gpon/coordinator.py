@@ -180,6 +180,67 @@ class GponCoordinator(DataUpdateCoordinator):
             }
         return levels
 
+    async def _fetch_olt_information(self):
+        """Read OLT/operator details from the FRITZ!OS internet overview.
+
+        Deliberately inspect only connectionData.infoRight: SFP vendor data
+        belongs to the optical module and must never be shown as the network
+        operator.
+        """
+        async with aiohttp.ClientSession(timeout=self.timeout) as session:
+            sid = await self._get_web_sid(session)
+            url = f"{self.web_base_url}/data.lua"
+            payload = {"sid": sid, "page": "inetOv", "xhrId": "all", "xhr": "1"}
+            async with session.post(url, data=payload) as resp:
+                if resp.status in (401, 403):
+                    raise UpdateFailed(f"Netzbetreiber-Statusseite verweigert Zugriff (HTTP {resp.status}).")
+                resp.raise_for_status()
+                try:
+                    reply = await resp.json(content_type=None)
+                except (ValueError, aiohttp.ContentTypeError) as err:
+                    raise UpdateFailed("Internet-Übersicht lieferte kein gültiges JSON.") from err
+
+        root = reply.get("data", {}) if isinstance(reply, dict) else {}
+        connection = root.get("connectionData", {}) if isinstance(root, dict) else {}
+        operator_section = connection.get("infoRight", {}) if isinstance(connection, dict) else {}
+
+        def normalized(value):
+            return "".join(ch for ch in str(value).lower() if ch.isalnum())
+
+        wanted = {
+            "olt_manufacturer": {"herstellermodell", "hersteller", "modell", "manufacturer", "vendor", "oltmanufacturer"},
+            "olt_version": {"versionsnummer", "version", "versionnumber", "oltversion", "softwareversion"},
+        }
+        found = {}
+
+        def walk(node):
+            if isinstance(node, dict):
+                # FRITZ!OS may encode a row as {title/label, val/value}.
+                label = node.get("title", node.get("label", node.get("name", node.get("key"))))
+                value = node.get("val", node.get("value", node.get("text")))
+                if label is not None and value not in (None, "") and not isinstance(value, (dict, list)):
+                    label_key = normalized(label)
+                    for sensor_key, aliases in wanted.items():
+                        if label_key in aliases and sensor_key not in found:
+                            found[sensor_key] = str(value).strip()
+                for key, value in node.items():
+                    key_name = normalized(key)
+                    if value not in (None, "") and not isinstance(value, (dict, list)):
+                        for sensor_key, aliases in wanted.items():
+                            if key_name in aliases and sensor_key not in found:
+                                found[sensor_key] = str(value).strip()
+                    if isinstance(value, (dict, list)):
+                        walk(value)
+            elif isinstance(node, list):
+                for item in node:
+                    walk(item)
+
+        walk(operator_section)
+        return {
+            key: {"value": value, "unit": None, "source": "data.lua?page=inetOv (data.connectionData.infoRight)"}
+            for key, value in found.items() if value
+        }
+
     async def _fetch_sfp_temperature(self):
         """Read the SFP internal temperature from FRITZ!OS fiberFiber data."""
         async with aiohttp.ClientSession(timeout=self.timeout) as session:
@@ -747,6 +808,12 @@ class GponCoordinator(DataUpdateCoordinator):
                 # Keep TR-064 sensors working even if the undocumented web API is unavailable.
                 # Log at warning level so the reason is visible without enabling debug logging.
                 _LOGGER.warning("Glasfaser-Auslastung über FRITZ!OS-API nicht verfügbar: %s", err)
+
+            # Read OLT/network-operator information separately from SFP vendor data.
+            try:
+                data.update(await self._fetch_olt_information())
+            except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ValueError, UpdateFailed) as err:
+                _LOGGER.debug("OLT-/Netzbetreiber-Informationen über FRITZ!OS nicht verfügbar: %s", err)
 
             # Read the SFP module's internal temperature from the FRITZ!OS fiber page.
             try:
