@@ -1,3 +1,6 @@
+## 0.1.65
+- Ergänzt die OLT-/Netzbetreiber-Informationen aus der FRITZ!OS-Internetübersicht in der Glasfaseransicht (Hersteller/Modell und Versionsnummer). Die Daten werden ausschließlich aus `connectionData.infoRight` gelesen; der SFP-Hersteller (z. B. ACAL BFi) wird ausdrücklich nicht als Netzbetreiber verwendet. Die vorhandene PON-ID bleibt separat sichtbar.
+
 ## 0.1.64
 - Ergänzt einen eigenen Navigationspunkt „Glasfaser“ mit einer grafischen Darstellung der Verbindung zwischen FRITZ!Box, Glasfaserstrecke und Netzbetreiber. Empfangs-/Senderaten, optische Pegel, Wellenlängen sowie verfügbare SFP-/GPON-Anschlussdaten werden aus den vorhandenen Sensoren übernommen. Das Layout unterstützt helles und dunkles Design.
 
