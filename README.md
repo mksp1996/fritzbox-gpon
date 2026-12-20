@@ -1,3 +1,6 @@
+## 0.1.66
+- Korrigiert das Auslesen der Netzbetreiber-Informationen anhand der tatsächlichen `inetOv`-JSON-Struktur (`infoRight.details` mit `text`/`value`). Hersteller/Modell (Huawei), Versionsnummer (10) und PON-ID (HZ-2-10) werden aus dem Netzbetreiber-Bereich gelesen. SFP-Herstellerdaten aus `infoLeft` werden nicht als Netzbetreiber verwendet.
+
 ## 0.1.65
 - Ergänzt die OLT-/Netzbetreiber-Informationen aus der FRITZ!OS-Internetübersicht in der Glasfaseransicht (Hersteller/Modell und Versionsnummer). Die Daten werden ausschließlich aus `connectionData.infoRight` gelesen; der SFP-Hersteller (z. B. ACAL BFi) wird ausdrücklich nicht als Netzbetreiber verwendet. Die vorhandene PON-ID bleibt separat sichtbar.
 
