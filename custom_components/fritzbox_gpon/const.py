@@ -6,4 +6,4 @@ CONF_PASSWORD = "password"
 CONF_SCAN_INTERVAL = "scan_interval"
 DEFAULT_PORT = 49000
 DEFAULT_SCAN_INTERVAL = 60
-PLATFORMS = ["sensor"]
+PLATFORMS = ["sensor", "binary_sensor"]

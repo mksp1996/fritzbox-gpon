@@ -1,5 +1,11 @@
+## 0.1.67
+- Ergänzt vier Sensoren aus der bereits abgefragten FRITZ!OS-Internetübersicht `inetOv`: Modem-Software-Version, Glasfaser-Internet-Verbindungsdauer (Sekunden), Glasfaser-Internetstatus und Leitungsstatus (`line.state`).
+- Ergänzt den Binärsensor „Glasfaser-Internet aktiv“ für Automatisierungen. Er meldet nur explizite Zustände (`aktiv` / `inaktiv`); fehlende oder unbekannte Zustände bleiben unavailable. Dies ist der FRITZ!OS-Status, kein externer Internet-Erreichbarkeitstest.
+- Verwendet explizite optische Messwerte, Wellenlängen, SFP-Details und Verbindungsraten aus `inetOv` als Fallback für bereits bestehende Sensoren. Bestehende Entity-IDs und primäre Quellen bleiben unverändert; OLT-Hersteller und -Version stammen weiterhin ausschließlich aus `infoRight`. Keine zusätzliche Webabfrage.
+- Ergänzt die neuen Angaben im Glasfaser-Cockpit; Panel-Cache aktualisiert. Nicht dokumentierte Chart-Rohwerte werden nicht ausgewertet.
+
 ## 0.1.66
-- Korrigiert das Auslesen der Netzbetreiber-Informationen anhand der tatsächlichen `inetOv`-JSON-Struktur (`infoRight.details` mit `text`/`value`). Hersteller/Modell (Huawei), Versionsnummer (10) und PON-ID (HZ-2-10) werden aus dem Netzbetreiber-Bereich gelesen. SFP-Herstellerdaten aus `infoLeft` werden nicht als Netzbetreiber verwendet.
+- Korrigiert das Auslesen der Netzbetreiber-Informationen anhand der tatsächlichen `inetOv`-JSON-Struktur (`infoRight.details` mit `text`/`value`). Hersteller/Modell (Huawei), Versionsnummer (10) und PON-ID werden aus dem Netzbetreiber-Bereich gelesen. SFP-Herstellerdaten aus `infoLeft` werden nicht als Netzbetreiber verwendet.
 
 ## 0.1.65
 - Ergänzt die OLT-/Netzbetreiber-Informationen aus der FRITZ!OS-Internetübersicht in der Glasfaseransicht (Hersteller/Modell und Versionsnummer). Die Daten werden ausschließlich aus `connectionData.infoRight` gelesen; der SFP-Hersteller (z. B. ACAL BFi) wird ausdrücklich nicht als Netzbetreiber verwendet. Die vorhandene PON-ID bleibt separat sichtbar.

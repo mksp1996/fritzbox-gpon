@@ -10,6 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.helpers.storage import Store
+from .inetov import parse_inetov, merge_inetov
 from .const import DOMAIN, CONF_HOST, CONF_PORT, CONF_USERNAME, CONF_PASSWORD, CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
@@ -180,63 +181,22 @@ class GponCoordinator(DataUpdateCoordinator):
             }
         return levels
 
-    async def _fetch_olt_information(self):
-        """Read OLT/operator details from the exact FRITZ!OS inetOv response."""
+    async def _fetch_inetov(self):
+        """Read internet overview details in one existing FRITZ!OS request."""
         async with aiohttp.ClientSession(timeout=self.timeout) as session:
             sid = await self._get_web_sid(session)
             url = f"{self.web_base_url}/data.lua"
             payload = {"sid": sid, "page": "inetOv", "xhrId": "all", "xhr": "1"}
             async with session.post(url, data=payload) as resp:
                 if resp.status in (401, 403):
-                    raise UpdateFailed(f"Netzbetreiber-Statusseite verweigert Zugriff (HTTP {resp.status}).")
+                    raise UpdateFailed(f"Internet-Übersicht verweigert Zugriff (HTTP {resp.status}).")
                 resp.raise_for_status()
                 try:
                     reply = await resp.json(content_type=None)
                 except (ValueError, aiohttp.ContentTypeError) as err:
                     raise UpdateFailed("Internet-Übersicht lieferte kein gültiges JSON.") from err
 
-        root = reply.get("data", {}) if isinstance(reply, dict) else {}
-        connection = root.get("connectionData", {}) if isinstance(root, dict) else {}
-        info_right = connection.get("infoRight", {}) if isinstance(connection, dict) else {}
-        data = {}
-
-        # FRITZ!OS uses {text: label, value: content} rows here.
-        for item in info_right.get("details", []) if isinstance(info_right, dict) else []:
-            if not isinstance(item, dict):
-                continue
-            label = str(item.get("text", "")).strip().rstrip(":").casefold()
-            value = item.get("value")
-            if value in (None, ""):
-                continue
-            if label == "hersteller/modell":
-                data["olt_manufacturer"] = {
-                    "value": str(value).strip(), "unit": None,
-                    "source": "data.lua?page=inetOv (connectionData.infoRight.details)",
-                }
-            elif label == "versionsnummer":
-                data["olt_version"] = {
-                    "value": str(value).strip(), "unit": None,
-                    "source": "data.lua?page=inetOv (connectionData.infoRight.details)",
-                }
-
-        # The PON-ID is in infoRight.moreDetails.details, not in the SFP
-        # manufacturer block on infoLeft.
-        more_details = info_right.get("moreDetails", {}) if isinstance(info_right, dict) else {}
-        pon_details = more_details.get("details", []) if isinstance(more_details, dict) else []
-        if isinstance(pon_details, dict):
-            pon_details = list(pon_details.values())
-        for item in pon_details if isinstance(pon_details, list) else []:
-            if not isinstance(item, dict):
-                continue
-            label = str(item.get("text", "")).strip().rstrip(":").casefold()
-            value = item.get("value")
-            if label in {"ponid", "pon-id"} and value not in (None, ""):
-                data["pon_id"] = {
-                    "value": str(value).strip(), "unit": None,
-                    "source": "data.lua?page=inetOv (connectionData.infoRight.moreDetails)",
-                }
-                break
-        return data
+        return parse_inetov(reply)
 
     async def _fetch_sfp_temperature(self):
         """Read the SFP internal temperature from FRITZ!OS fiberFiber data."""
@@ -806,17 +766,18 @@ class GponCoordinator(DataUpdateCoordinator):
                 # Log at warning level so the reason is visible without enabling debug logging.
                 _LOGGER.warning("Glasfaser-Auslastung über FRITZ!OS-API nicht verfügbar: %s", err)
 
-            # Read OLT/network-operator information separately from SFP vendor data.
-            try:
-                data.update(await self._fetch_olt_information())
-            except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ValueError, UpdateFailed) as err:
-                _LOGGER.debug("OLT-/Netzbetreiber-Informationen über FRITZ!OS nicht verfügbar: %s", err)
-
-            # Read the SFP module's internal temperature from the FRITZ!OS fiber page.
+            # Read SFP diagnostics first to preserve existing source precedence.
             try:
                 data.update(await self._fetch_sfp_temperature())
-            except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ValueError, UpdateFailed) as err:
+            except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, ValueError, UpdateFailed) as err:
                 _LOGGER.warning("SFP-Lasertemperatur über FRITZ!OS nicht verfügbar: %s", err)
+
+            # Reuse the one existing inetOv request for the new sensors and
+            # explicit fallback readings. OLT information stays separate.
+            try:
+                merge_inetov(data, await self._fetch_inetov())
+            except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, ValueError, UpdateFailed) as err:
+                _LOGGER.debug("Internet-Übersicht über FRITZ!OS nicht verfügbar: %s", err)
 
             # Estimate local WAN traffic from deltas of cumulative byte counters.
             # This is not the provider's total GPON/PON utilization graph.

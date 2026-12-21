@@ -1,5 +1,5 @@
-from homeassistant.components.sensor import SensorEntity
-from homeassistant.const import UnitOfDataRate, UnitOfInformation
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.const import UnitOfDataRate, UnitOfInformation, UnitOfTime
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN
@@ -38,6 +38,10 @@ SENSORS = {
     "rx_power_max": ("RX-Grenzwert Maximum", "mdi:arrow-up-bold", "measurement", "dBm"),
     "tx_power_min": ("TX-Grenzwert Minimum", "mdi:arrow-down-bold", "measurement", "dBm"),
     "tx_power_max": ("TX-Grenzwert Maximum", "mdi:arrow-up-bold", "measurement", "dBm"),
+    "modem_software_version": ("Modem-Software-Version", "mdi:chip", None, None),
+    "fiber_connection_uptime": ("Glasfaser-Internet Verbindungsdauer", "mdi:timer-outline", "measurement", "s"),
+    "fiber_internet_status": ("Glasfaser-Internetstatus", "mdi:wan", None, None),
+    "fiber_line_state": ("Glasfaser Leitungsstatus", "mdi:lan-connect", None, None),
     "fiber_mode": ("Glasfasermodus", "mdi:fiber-optic", None, None),
     "module_manufacturer": ("SFP-Hersteller", "mdi:factory", None, None),
     "module_type": ("SFP-Typ", "mdi:ethernet", None, None),
@@ -87,8 +91,11 @@ class GponSensor(CoordinatorEntity, SensorEntity):
             UnitOfInformation.BYTES if unit == "B"
             else UnitOfDataRate.MEGABITS_PER_SECOND if key in {"traffic_download_bps", "traffic_upload_bps"}
             else UnitOfDataRate.GIGABITS_PER_SECOND if key in {"connection_rate_down", "connection_rate_up"}
+            else UnitOfTime.SECONDS if key == "fiber_connection_uptime"
             else unit
         )
+        if key == "fiber_connection_uptime":
+            self._attr_device_class = SensorDeviceClass.DURATION
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name="FRITZ!Box GPON",
@@ -107,7 +114,7 @@ class GponSensor(CoordinatorEntity, SensorEntity):
             return None
         value = item.get("value")
         if self.key in {"connection_rate_down", "connection_rate_up"} and value is not None:
-            return value / 1_000_000
+            return value if item.get("unit") == "Gbit/s" else value / 1_000_000
         if self.key in {"traffic_download_bps", "traffic_upload_bps"} and value is not None:
             return value / 1_000_000
         return value
