@@ -13,6 +13,10 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.helpers.storage import Store
 from .inetov import parse_inetov, merge_inetov
 from .internet_bandwidth import ONLINE_MONITOR_ACTION, read_internet_bandwidth
+from .internet_details import (
+    local_control_url, select_wan_service, parse_wan_info, parse_provider,
+    parse_netmoni, parse_igd_ipv6, parse_igd_dns,
+)
 from .const import DOMAIN, CONF_HOST, CONF_PORT, CONF_USERNAME, CONF_PASSWORD, CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
@@ -71,6 +75,10 @@ class GponCoordinator(DataUpdateCoordinator):
         self.service_type = None
         self.wan_common_control_url = None
         self.wan_common_service_type = None
+        self._wan_services = []
+        self._layer3_service = None
+        self._igd_service = None
+        self._igd_next_discovery = 0
         self.device_info_control_url = None
         self.device_info_service_type = None
         self._device_log_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_device_log")
@@ -185,22 +193,23 @@ class GponCoordinator(DataUpdateCoordinator):
             }
         return levels
 
-    async def _fetch_inetov(self):
-        """Read internet overview details in one existing FRITZ!OS request."""
+    async def _fetch_web_overviews(self):
+        """Read inetOv and netMoni with one existing web login."""
+        data = {}
         async with aiohttp.ClientSession(timeout=self.timeout) as session:
             sid = await self._get_web_sid(session)
             url = f"{self.web_base_url}/data.lua"
-            payload = {"sid": sid, "page": "inetOv", "xhrId": "all", "xhr": "1"}
-            async with session.post(url, data=payload) as resp:
-                if resp.status in (401, 403):
-                    raise UpdateFailed(f"Internet-Übersicht verweigert Zugriff (HTTP {resp.status}).")
-                resp.raise_for_status()
+            for page, parser in (("inetOv", parse_inetov), ("netMoni", parse_netmoni)):
+                payload = {"sid": sid, "page": page, "xhrId": "all", "xhr": "1", "lang": "de"}
                 try:
-                    reply = await resp.json(content_type=None)
-                except (ValueError, aiohttp.ContentTypeError) as err:
-                    raise UpdateFailed("Internet-Übersicht lieferte kein gültiges JSON.") from err
-
-        return parse_inetov(reply)
+                    async with session.post(url, data=payload) as resp:
+                        resp.raise_for_status()
+                        reply = await resp.json(content_type=None)
+                    data.update(parser(reply))
+                except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, UpdateFailed):
+                    # Never log connection details or a SID from response bodies.
+                    _LOGGER.debug("FRITZ!OS-Statusseite %s nicht verfügbar.", page)
+        return data
 
     async def _fetch_sfp_temperature(self):
         """Read the SFP internal temperature from FRITZ!OS fiberFiber data."""
@@ -459,6 +468,14 @@ class GponCoordinator(DataUpdateCoordinator):
                 if not self.wan_common_control_url:
                     self.wan_common_service_type = service_type
                     self.wan_common_control_url = urljoin(f"http://{self.host}:{self.port}/", control)
+            elif service_type.rsplit(":", 1)[0].endswith((":WANIPConnection", ":WANPPPConnection", ":Layer3Forwarding")):
+                url = local_control_url(f"http://{self.host}:{self.port}/", vals.get("controlURL"))
+                if url:
+                    service = {"serviceType": service_type, "serviceId": vals.get("serviceId", ""), "url": url}
+                    if service_type.rsplit(":", 1)[0].endswith(":Layer3Forwarding"):
+                        self._layer3_service = service
+                    elif service not in self._wan_services:
+                        self._wan_services.append(service)
             elif "DeviceInfo" in service_type:
                 self.device_info_service_type = service_type
                 self.device_info_control_url = urljoin(f"http://{self.host}:{self.port}/", control)
@@ -505,6 +522,76 @@ class GponCoordinator(DataUpdateCoordinator):
             )
 
         return await read_internet_bandwidth(read_group)
+
+    async def _discover_igd(self, session):
+        """Discover the optional IGD status service; no setting is changed."""
+        now = asyncio.get_running_loop().time()
+        if self._igd_service or now < self._igd_next_discovery:
+            return self._igd_service
+        self._igd_next_discovery = now + 300
+        base = f"http://{self.host}:{self.port}/"
+        async with session.get(urljoin(base, "igddesc.xml")) as resp:
+            resp.raise_for_status()
+            root = ET.fromstring(await resp.text())
+        candidates = []
+        for node in root.iter():
+            if local(node.tag) != "service":
+                continue
+            vals = {local(child.tag): (child.text or "").strip() for child in node}
+            kind = vals.get("serviceType", "")
+            if not kind.rsplit(":", 1)[0].endswith(":WANIPConnection"):
+                continue
+            url = local_control_url(base, vals.get("controlURL"))
+            if url:
+                candidates.append({"serviceType": kind, "url": url})
+        if len(candidates) == 1:
+            self._igd_service = candidates[0]
+        return self._igd_service
+
+    async def _fetch_wan_details(self, session, existing, result):
+        """Read optional WAN details without retaining full SOAP responses.
+
+        Result is updated after each successful call so a slow optional service
+        cannot discard earlier readings or disrupt the main GPON polling.
+        """
+        async def read(service, action):
+            if not service:
+                return {}
+            try:
+                return await self._soap_request(session, service["url"], service["serviceType"], action)
+            except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, UpdateFailed, ValueError):
+                # WAN GetInfo may include credentials or identifying information.
+                _LOGGER.debug("Optionale WAN-Statusabfrage %s nicht verfügbar.", action)
+                return {}
+
+        def add(items):
+            for key, item in items.items():
+                if key not in existing:
+                    result.setdefault(key, item)
+
+        if self.wan_common_control_url:
+            common = {"url": self.wan_common_control_url, "serviceType": self.wan_common_service_type}
+            add(parse_provider(await read(common, "X_AVM-DE_GetActiveProvider")))
+
+        default = await read(self._layer3_service, "GetDefaultConnectionService")
+        service = select_wan_service(default.get("NewDefaultConnectionService"), self._wan_services)
+        if service:
+            add(parse_wan_info(await read(service, "GetInfo"), service["serviceType"].split(":")[-2]))
+
+        try:
+            igd = await self._discover_igd(session)
+        except (aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, ValueError):
+            _LOGGER.debug("Optionale IGD-Statusschnittstelle nicht verfügbar.")
+            return
+        if not igd:
+            return
+        address = await read(igd, "X_AVM_DE_GetExternalIPv6Address")
+        prefix = await read(igd, "X_AVM_DE_GetIPv6Prefix")
+        add(parse_igd_ipv6(address, prefix, observed_address=existing.get("ipv6_address", {}).get("value")))
+        for version, action in ((4, "X_AVM_DE_GetDNSServer"), (6, "X_AVM_DE_GetIPv6DNSServer")):
+            # Never mix numbered DNS slots from different sources.
+            if not any(f"dns_ipv{version}_server_{index}" in existing for index in (1, 2)):
+                add(parse_igd_dns(await read(igd, action), version))
 
     async def _fetch_device_log(self):
         """Fetch AVM's structured device log and persist unseen entries."""
@@ -811,9 +898,20 @@ class GponCoordinator(DataUpdateCoordinator):
             # Reuse the one existing inetOv request for the new sensors and
             # explicit fallback readings. OLT information stays separate.
             try:
-                merge_inetov(data, await self._fetch_inetov())
+                merge_inetov(data, await self._fetch_web_overviews())
             except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, ValueError, UpdateFailed) as err:
                 _LOGGER.debug("Internet-Übersicht über FRITZ!OS nicht verfügbar: %s", err)
+
+            # Optional protocol-specific WAN and IGD details; limit total time.
+            # Do not publish raw service payloads or let these calls fail GPON.
+            if raw:
+                wan_details = {}
+                try:
+                    async with await self._get_session() as session:
+                        await asyncio.wait_for(self._fetch_wan_details(session, data, wan_details), timeout=15)
+                except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, UpdateFailed, ValueError):
+                    _LOGGER.debug("Optionale Internet-Verbindungsdetails teilweise nicht verfügbar.")
+                data.update(wan_details)
 
             # Estimate local WAN traffic from deltas of cumulative byte counters.
             # This is not the provider's total GPON/PON utilization graph.

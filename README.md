@@ -1,3 +1,9 @@
+## 0.1.70
+- Ergänzt 18 Sensoren für den Internetanbieter, IPv4-/IPv6-Status, Verbindungsdauer und daraus berechneten Verbindungsbeginn (UTC), WAN-IP-Adressen, IPv6-Präfix, gültige und bevorzugte IPv6-Laufzeiten sowie je zwei IPv4-/IPv6-DNS-Server.
+- Nutzt die expliziten Status- und Zeitfelder des tatsächlich aktiven WAN-Dienstes (TR-064), IP-/DNS-Angaben aus `netMoni` und die dokumentierten IPv6-/DNS-Aktionen des optionalen IGD-Dienstes. Fehlende, mehrdeutige oder nicht unterstützte Werte bleiben nicht verfügbar. Der aktuell für Standardanfragen ausgewählte DNS-Server wird nicht als solcher ausgewiesen, solange sein Auswahlfeld nicht verifiziert ist.
+- Die Internet-Verbindungsdetails erscheinen auf der Übersicht und der Glasfaser-Seite. IP-Adressen bleiben im lokalen Home Assistant (einschließlich seines Recorders, sofern nicht ausgeschlossen); keine Rohantworten, Zugangsdaten oder Beispieladressen aus Nutzergeräten werden in den neuen Sensorattributen oder Tests abgelegt.
+- Bestehende Sensoren und Entity-IDs bleiben unverändert; optionale Statusabfragen beeinträchtigen bei Fehlern nicht die GPON-Sensoren. Panel-Cache aktualisiert.
+
 ## 0.1.69
 - Zeigt die maximale Internet-Bandbreite für Download und Upload als separate, prominente Kacheln auf der Cockpit-Übersicht und der Glasfaser-Seite. GPON-Leitungsraten bleiben eindeutig getrennt.
 - Ergänzt die lokale Cockpit-Verlaufsanzeige und die 24-Stunden-Statistik für beide Internet-Bandbreitensensoren. Die Werte werden aus den registrierten Home-Assistant-Entitäten gelesen; fehlende Werte werden als „—“ angezeigt.

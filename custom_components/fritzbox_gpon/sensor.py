@@ -1,3 +1,4 @@
+from datetime import datetime
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.const import UnitOfDataRate, UnitOfInformation, UnitOfTime
 from homeassistant.helpers.entity import DeviceInfo
@@ -59,6 +60,24 @@ SENSORS = {
     "packet_errors_sent": ("Glasfaser Paketfehler gesendet", "mdi:alert-circle-outline", "total_increasing", "packets"),
     "packet_errors_received": ("Glasfaser Paketfehler empfangen", "mdi:alert-circle-outline", "total_increasing", "packets"),
     "packets_multicast": ("Glasfaser Multicast-Pakete", "mdi:lan", "total_increasing", "packets"),
+    "internet_provider": ("Internetanbieter", "mdi:domain", None, None),
+    "ipv4_connection_status": ("Internet IPv4 Verbindungsstatus", "mdi:lan-connect", None, None),
+    "ipv4_connection_uptime": ("Internet IPv4 Verbindungsdauer", "mdi:timer-outline", "measurement", "s"),
+    "ipv4_connected_since": ("Internet IPv4 verbunden seit", "mdi:clock-outline", None, None),
+    "ipv4_address": ("Internet IPv4-Adresse", "mdi:ip-network", None, None),
+    "ipv6_connection_status": ("Internet IPv6 Verbindungsstatus", "mdi:lan-connect", None, None),
+    "ipv6_connection_uptime": ("Internet IPv6 Verbindungsdauer", "mdi:timer-outline", "measurement", "s"),
+    "ipv6_connected_since": ("Internet IPv6 verbunden seit", "mdi:clock-outline", None, None),
+    "ipv6_address": ("Internet IPv6-Adresse", "mdi:ip-network", None, None),
+    "ipv6_prefix": ("Internet IPv6-Präfix", "mdi:ip-network-outline", None, None),
+    "ipv6_address_valid_lifetime": ("IPv6-Adresse gültig für", "mdi:timer-outline", "measurement", "s"),
+    "ipv6_address_preferred_lifetime": ("IPv6-Adresse bevorzugt für", "mdi:timer-outline", "measurement", "s"),
+    "ipv6_prefix_valid_lifetime": ("IPv6-Präfix gültig für", "mdi:timer-outline", "measurement", "s"),
+    "ipv6_prefix_preferred_lifetime": ("IPv6-Präfix bevorzugt für", "mdi:timer-outline", "measurement", "s"),
+    "dns_ipv4_server_1": ("DNS IPv4 Server 1", "mdi:dns", None, None),
+    "dns_ipv4_server_2": ("DNS IPv4 Server 2", "mdi:dns", None, None),
+    "dns_ipv6_server_1": ("DNS IPv6 Server 1", "mdi:dns", None, None),
+    "dns_ipv6_server_2": ("DNS IPv6 Server 2", "mdi:dns", None, None),
     "internet_bandwidth_download": ("Internet-Bandbreite Download (max.)", "mdi:download", "measurement", "Mbit/s"),
     "internet_bandwidth_upload": ("Internet-Bandbreite Upload (max.)", "mdi:upload", "measurement", "Mbit/s"),
     "connection_rate_down": ("Glasfaser Verbindungsrate Download", "mdi:download", "measurement", "Gbit/s"),
@@ -93,11 +112,13 @@ class GponSensor(CoordinatorEntity, SensorEntity):
             UnitOfInformation.BYTES if unit == "B"
             else UnitOfDataRate.MEGABITS_PER_SECOND if key in {"traffic_download_bps", "traffic_upload_bps", "internet_bandwidth_download", "internet_bandwidth_upload"}
             else UnitOfDataRate.GIGABITS_PER_SECOND if key in {"connection_rate_down", "connection_rate_up"}
-            else UnitOfTime.SECONDS if key == "fiber_connection_uptime"
+            else UnitOfTime.SECONDS if unit == "s"
             else unit
         )
-        if key == "fiber_connection_uptime":
+        if unit == "s":
             self._attr_device_class = SensorDeviceClass.DURATION
+        elif key in {"ipv4_connected_since", "ipv6_connected_since"}:
+            self._attr_device_class = SensorDeviceClass.TIMESTAMP
         elif key in {"internet_bandwidth_download", "internet_bandwidth_upload"}:
             self._attr_device_class = SensorDeviceClass.DATA_RATE
         self._attr_device_info = DeviceInfo(
@@ -117,6 +138,8 @@ class GponSensor(CoordinatorEntity, SensorEntity):
         if not isinstance(item, dict):
             return None
         value = item.get("value")
+        if self.key in {"ipv4_connected_since", "ipv6_connected_since"} and value is not None:
+            return datetime.fromisoformat(value)
         if self.key in {"connection_rate_down", "connection_rate_up"} and value is not None:
             return value if item.get("unit") == "Gbit/s" else value / 1_000_000
         if self.key in {"traffic_download_bps", "traffic_upload_bps"} and value is not None:

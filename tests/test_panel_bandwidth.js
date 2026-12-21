@@ -95,3 +95,33 @@ test("history records both actual registered entities and renders their history 
     assert.match(panel.metricStatistics(), /Internet-Bandbreite Download \(max\.\)/);
     assert.match(panel.metricStatistics(), /Internet-Bandbreite Upload \(max\.\)/);
 });
+
+test("WAN protocol and DNS details are visible without using real device addresses", () => {
+    const {panel} = makePanel();
+    const values = {
+        internet_provider: ["Example ISP", ""],
+        ipv4_connection_status: ["Connected", ""],
+        ipv4_connected_since: ["2026-01-01T11:00:00+00:00", ""],
+        ipv4_address: ["192.0.2.10", ""],
+        ipv6_connection_status: ["Connected", ""],
+        ipv6_address: ["2001:db8:1::1", ""],
+        ipv6_prefix: ["2001:db8:abcd:ed00::/56", ""],
+        ipv6_address_valid_lifetime: ["800", "s"],
+        dns_ipv6_server_1: ["2001:db8::53", ""],
+    };
+    for (const [key, [state, unit]] of Object.entries(values)) {
+        const id = "sensor.test_" + key;
+        panel._panel.config.entities[key] = id;
+        panel._hass.states[id] = {state, attributes: {unit_of_measurement: unit}};
+    }
+    for (const html of [panel.overview(), panel.fiberOverview()]) {
+        assert.match(html, /Internet-Verbindungsdetails/);
+        assert.match(html, /Example ISP/);
+        assert.match(html, /192\.0\.2\.10/);
+        assert.match(html, /2001:db8:1::1/);
+        assert.match(html, /2001:db8:abcd:ed00::\/56/);
+        assert.match(html, /800 s/);
+        assert.match(html, /2001:db8::53/);
+        assert.doesNotMatch(html, /2026-01-01T11:00:00\+00:00/);
+    }
+});
