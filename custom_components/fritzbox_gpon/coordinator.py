@@ -14,6 +14,7 @@ from homeassistant.helpers.storage import Store
 from .inetov import parse_inetov, merge_inetov
 from .internet_bandwidth import ONLINE_MONITOR_ACTION, read_internet_bandwidth
 from .data_usage import parse_consumption_counters, update_usage
+from .optical_diagnostics import evaluate_optical_diagnostics
 from .internet_details import (
     local_control_url, select_wan_service, parse_wan_info, parse_provider,
     parse_netmoni, parse_igd_ipv6, parse_igd_dns, discover_igd_services,
@@ -916,10 +917,16 @@ class GponCoordinator(DataUpdateCoordinator):
 
             # Reuse the one existing inetOv request for the new sensors and
             # explicit fallback readings. OLT information stays separate.
+            web_overview = {}
             try:
-                merge_inetov(data, await self._fetch_web_overviews())
+                web_overview = await self._fetch_web_overviews()
+                merge_inetov(data, web_overview)
             except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, ValueError, UpdateFailed) as err:
                 _LOGGER.debug("Internet-Übersicht über FRITZ!OS nicht verfügbar: %s", err)
+
+            # Diagnose using the final current sample, not the hourly chart
+            # fallback; existing optical sensor values and sources stay intact.
+            data.update(evaluate_optical_diagnostics(data, web_overview))
 
             # Optional protocol-specific WAN and IGD details; limit total time.
             # Do not publish raw service payloads or let these calls fail GPON.

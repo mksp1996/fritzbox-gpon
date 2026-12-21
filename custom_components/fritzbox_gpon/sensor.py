@@ -39,6 +39,11 @@ SENSORS = {
     "rx_power_max": ("RX-Grenzwert Maximum", "mdi:arrow-up-bold", "measurement", "dBm"),
     "tx_power_min": ("TX-Grenzwert Minimum", "mdi:arrow-down-bold", "measurement", "dBm"),
     "tx_power_max": ("TX-Grenzwert Maximum", "mdi:arrow-up-bold", "measurement", "dBm"),
+    "rx_signal_margin": ("RX-Signalreserve", "mdi:arrow-down-bold-circle-outline", "measurement", "dB"),
+    "tx_signal_margin": ("TX-Signalreserve", "mdi:arrow-up-bold-circle-outline", "measurement", "dB"),
+    "rx_signal_status": ("RX-Signalstatus", "mdi:traffic-light", None, None),
+    "tx_signal_status": ("TX-Signalstatus", "mdi:traffic-light", None, None),
+    "optical_signal_status": ("Glasfaser optischer Qualitätsstatus", "mdi:traffic-light", None, None),
     "modem_software_version": ("Modem-Software-Version", "mdi:chip", None, None),
     "fiber_connection_uptime": ("Glasfaser-Internet Verbindungsdauer", "mdi:timer-outline", "measurement", "s"),
     "fiber_internet_status": ("Glasfaser-Internetstatus", "mdi:wan", None, None),
@@ -181,6 +186,14 @@ class GponSensor(CoordinatorEntity, SensorEntity):
         # Small coverage metadata for the Internet consumption cards.
         if self.key.startswith("data_usage_") and isinstance(item, dict):
             attrs.update({name: item[name] for name in ("period_start", "partial", "estimated") if name in item})
+
+        # Small, non-sensitive provenance for calculated optical diagnoses.
+        if self.key in {"rx_signal_margin", "tx_signal_margin", "rx_signal_status",
+                        "tx_signal_status", "optical_signal_status"} and isinstance(item, dict):
+            attrs.update({name: item[name] for name in (
+                "measured_power_dbm", "lower_threshold_dbm", "upper_threshold_dbm",
+                "measurement_source", "warning_margin_db",
+            ) if name in item})
 
         # Only chart-backed utilization entities need the sampled arrays. Keep a
         # small recent window so Recorder never receives multi-day JSON payloads.

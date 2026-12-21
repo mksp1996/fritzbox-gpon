@@ -308,3 +308,50 @@ test("data usage respects Home Assistant's converted units and unavailable entit
     assert.equal(panel.usageValue("data_usage_day_upload"), "—");
     assert.doesNotMatch(panel.dataUsagePanel(), /NaN|undefined|Teilzeitraum \/ Zählerlücke<\/small>/);
 });
+
+test("optical diagnostics show backend margin, measured source values and problem severity", () => {
+    const {panel} = makePanel();
+    const readings = {
+        rx_signal_margin: {state: "0.5", attributes: {
+            unit_of_measurement: "dB", measured_power_dbm: -27.5,
+            lower_threshold_dbm: -28, upper_threshold_dbm: -8, warning_margin_db: 1,
+        }},
+        tx_signal_margin: {state: "-0.2", attributes: {
+            unit_of_measurement: "dB", measured_power_dbm: 5.2,
+            lower_threshold_dbm: 0, upper_threshold_dbm: 5, warning_margin_db: 1,
+        }},
+        rx_signal_status: {state: "Warnung", attributes: {}},
+        tx_signal_status: {state: "Kritisch", attributes: {}},
+        optical_signal_status: {state: "Kritisch", attributes: {}},
+    };
+    for (const [key, state] of Object.entries(readings)) {
+        const id = "sensor.test_" + key;
+        panel._panel.config.entities[key] = id;
+        panel._hass.states[id] = state;
+    }
+    for (const html of [panel.detail("optics"), panel.overview(), panel.detail("stats")]) {
+        assert.match(html, /Optischer Qualitätsstatus/);
+        assert.match(html, /monitor-warn">Warnung/);
+        assert.match(html, /monitor-bad">Kritisch/);
+        assert.match(html, /0,5 dB/);
+        assert.match(html, /-0,2 dB/);
+        assert.match(html, /-27,5 dBm/);
+        assert.match(html, /0 dBm/);
+        assert.match(html, /Vorwarnung bei höchstens 1 dB/);
+        assert.doesNotMatch(html, /Im Grenzbereich|NaN|undefined/);
+    }
+    assert.doesNotMatch(panel.internetOverview(), /Optischer Qualitätsstatus|Signalreserve/);
+});
+
+test("missing and partially available optical diagnoses never look normal or show a fake zero", () => {
+    const {panel} = makePanel();
+    const html = panel.opticalDiagnosticsPanel();
+    assert.match(html, /Nicht verfügbar/);
+    assert.doesNotMatch(html, /monitor-good|NaN|undefined|>0 dB</);
+    panel._panel.config.entities.rx_signal_status = "sensor.partial_rx";
+    panel._hass.states["sensor.partial_rx"] = {state: "Warnung", attributes: {}};
+    const partial = panel.opticalDiagnosticsPanel();
+    assert.match(partial, /Teilweise verfügbar/);
+    assert.match(partial, /monitor-warn">Warnung/);
+    assert.doesNotMatch(partial, /monitor-good/);
+});
