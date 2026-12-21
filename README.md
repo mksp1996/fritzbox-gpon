@@ -1,3 +1,8 @@
+## 0.1.72
+- Neuer Cockpit-Reiter „Internet“ direkt neben der Übersicht: maximale bereitgestellte Internet-Bandbreite (Download/Upload), Verlauf und 24-Stunden-Statistik, Internetanbieter, IPv4-/IPv6-Verbindungsdaten, IP-Adressen, IPv6-Präfix und Laufzeiten sowie DNS-Server an einem Ort.
+- Internet-Bandbreite und WAN-/DNS-Daten werden nicht mehr in der Übersicht, Glasfaseransicht oder allgemeinen Statistik angezeigt. Physische GPON-Raten, Glasfaserdiagnose und optische Messwerte bleiben in den bisherigen Ansichten.
+- Alle Sensoren, Entity-IDs, Datenquellen, Verlaufsdaten und die mobile Scrollposition der Navigation bleiben erhalten. Panel-Cache aktualisiert.
+
 ## 0.1.71
 - Behebt das Zurückspringen der horizontalen Cockpit-Navigation beim Wischen auf Mobilgeräten. Die Reiterleiste bleibt bei Home-Assistant-Aktualisierungen erhalten; nur geänderte Inhalte werden neu aufgebaut.
 - Reiterwechsel, Sensoraktualisierung und Verlaufsdialoge bleiben verfügbar. Bestehende Sensoren und Datenquellen bleiben unverändert; Panel-Cache aktualisiert.
@@ -81,7 +86,7 @@
 3. Füge **FRITZ!Box GPON** unter Einstellungen → Geräte & Dienste hinzu. Verwende einen FRITZ!Box-Benutzer mit Zugriff auf die Weboberfläche und TR-064.
 
 ## Eigenständiges GPON-Cockpit
-Ab Version 0.1.14 stellt die Integration eine eigene Frontend-Oberfläche bereit – kein Lovelace-Dashboard und keine Home-Assistant-Karten. Das **FRITZ!Box GPON**-Cockpit erscheint automatisch in der Seitenleiste. Es bietet eine eigene Navigation für Übersicht, Optik, GPON und Statistik, ein responsives Kachel-Layout sowie Verlaufsdiagramme.
+Ab Version 0.1.14 stellt die Integration eine eigene Frontend-Oberfläche bereit – kein Lovelace-Dashboard und keine Home-Assistant-Karten. Das **FRITZ!Box GPON**-Cockpit erscheint automatisch in der Seitenleiste. Es bietet eine eigene Navigation für Übersicht, Internet, Glasfaser, Optik, GPON und Statistik, ein responsives Kachel-Layout sowie Verlaufsdiagramme.
 
 Die Oberfläche liest die tatsächlich registrierten Sensoren aus der Home-Assistant-Entity-Registry und zeigt deren Live-Zustände an. Umbenannte Sensoren werden über ihre registrierten Entity-IDs berücksichtigt. Die Oberfläche wird zusammen mit der Integration ausgeliefert und bei einem HACS-Update aktualisiert.
 

@@ -47,29 +47,31 @@ function makePanel(shadowRoot = {}) {
     return {panel, storage};
 }
 
-test("overview displays the Internet bandwidth above the separate GPON rates", () => {
+test("Internet tab displays both provided bandwidth cards and no physical GPON rates", () => {
     const {panel} = makePanel();
-    const html = panel.overview();
+    const html = panel.internetOverview();
     assert.match(html, /Internet-Bandbreite \(max\.\)/);
     assert.match(html, /data-metric="internet_bandwidth_download"/);
     assert.match(html, /data-metric="internet_bandwidth_upload"/);
     assert.match(html, /1,12 Gbit\/s/);
     assert.match(html, /566,3 Mbit\/s/);
-    assert.match(html, /GPON Download/);
-    assert.match(html, /GPON Upload/);
-    assert.ok(html.indexOf("internet_bandwidth_download") < html.indexOf("connection_rate_down"));
-    assert.match(html, /data-metric="rx_power"/);
-    assert.match(html, /data-metric="tx_power"/);
+    assert.doesNotMatch(html, /GPON Download|GPON Upload|data-metric="(?:connection_rate_down|connection_rate_up|rx_power|tx_power)"/);
 });
 
-test("Glasfaser view displays both bandwidth cards and separate optical rates", () => {
+test("overview and Glasfaser retain GPON and optical rates without tariff information", () => {
     const {panel} = makePanel();
-    const html = panel.fiberOverview();
-    assert.match(html, /data-metric="internet_bandwidth_download"/);
-    assert.match(html, /data-metric="internet_bandwidth_upload"/);
-    assert.match(html, /GPON-Empfangsrate/);
-    assert.match(html, /GPON-Senderate/);
-    assert.match(html, /Optische Empfangsleistung/);
+    const overview = panel.overview();
+    assert.match(overview, /GPON Download/);
+    assert.match(overview, /GPON Upload/);
+    assert.match(overview, /data-metric="rx_power"/);
+    assert.match(overview, /data-metric="tx_power"/);
+    const fiber = panel.fiberOverview();
+    assert.match(fiber, /GPON-Empfangsrate/);
+    assert.match(fiber, /GPON-Senderate/);
+    assert.match(fiber, /Optische Empfangsleistung/);
+    for (const html of [overview, fiber, panel.detail("optics"), panel.detail("gpon"), panel.detail("stats")]) {
+        assert.doesNotMatch(html, /Internet-Bandbreite|data-metric="internet_bandwidth_(?:download|upload)"|1,12 Gbit\/s|566,3 Mbit\/s/);
+    }
 });
 
 test("missing and unavailable sensors display a dash rather than a guessed rate", () => {
@@ -92,38 +94,56 @@ test("history records both actual registered entities and renders their history 
         panel.activeMetric = key;
         assert.match(panel.metricModal(), /<polyline/);
     }
-    assert.match(panel.metricStatistics(), /Internet-Bandbreite Download \(max\.\)/);
-    assert.match(panel.metricStatistics(), /Internet-Bandbreite Upload \(max\.\)/);
+    const internet = panel.internetOverview();
+    assert.match(internet, /Internet-Bandbreite · letzte 24 Stunden/);
+    assert.match(internet, /Internet-Bandbreite Download \(max\.\)/);
+    assert.match(internet, /Internet-Bandbreite Upload \(max\.\)/);
+    assert.match(internet, /1120 Mbit\/s|1[.]120 Mbit\/s/);
+    assert.doesNotMatch(panel.metricStatistics(), /Internet-Bandbreite/);
+    assert.match(panel.metricStatistics(), /GPON Download/);
 });
 
-test("WAN protocol and DNS details are visible without using real device addresses", () => {
+test("WAN protocol and DNS details are exclusive to the Internet tab", () => {
     const {panel} = makePanel();
     const values = {
         internet_provider: ["Example ISP", ""],
         ipv4_connection_status: ["Connected", ""],
         ipv4_connected_since: ["2026-01-01T11:00:00+00:00", ""],
+        ipv4_connection_uptime: ["1234", "s"],
         ipv4_address: ["192.0.2.10", ""],
         ipv6_connection_status: ["Connected", ""],
+        ipv6_connected_since: ["2026-01-02T11:00:00+00:00", ""],
+        ipv6_connection_uptime: ["5678", "s"],
         ipv6_address: ["2001:db8:1::1", ""],
         ipv6_prefix: ["2001:db8:abcd:ed00::/56", ""],
         ipv6_address_valid_lifetime: ["800", "s"],
+        ipv6_address_preferred_lifetime: ["700", "s"],
+        ipv6_prefix_valid_lifetime: ["600", "s"],
+        ipv6_prefix_preferred_lifetime: ["500", "s"],
+        dns_ipv4_server_1: ["192.0.2.53", ""],
+        dns_ipv4_server_2: ["198.51.100.53", ""],
         dns_ipv6_server_1: ["2001:db8::53", ""],
+        dns_ipv6_server_2: ["2001:db8:2::53", ""],
+        olt_manufacturer: ["Example OLT", ""],
     };
     for (const [key, [state, unit]] of Object.entries(values)) {
         const id = "sensor.test_" + key;
         panel._panel.config.entities[key] = id;
         panel._hass.states[id] = {state, attributes: {unit_of_measurement: unit}};
     }
-    for (const html of [panel.overview(), panel.fiberOverview()]) {
-        assert.match(html, /Internet-Verbindungsdetails/);
-        assert.match(html, /Example ISP/);
-        assert.match(html, /192\.0\.2\.10/);
-        assert.match(html, /2001:db8:1::1/);
-        assert.match(html, /2001:db8:abcd:ed00::\/56/);
-        assert.match(html, /800 s/);
-        assert.match(html, /2001:db8::53/);
-        assert.doesNotMatch(html, /2026-01-01T11:00:00\+00:00/);
+    const internet = panel.internetOverview();
+    for (const label of ["Internet-Verbindungsdetails", "Internetanbieter", "IPv4-Status", "IPv4 verbunden seit", "IPv4-Verbindungsdauer", "IPv4-Adresse", "IPv6-Status", "IPv6 verbunden seit", "IPv6-Verbindungsdauer", "IPv6-Adresse", "IPv6-Präfix", "IPv6-Adresse gültig für", "IPv6-Adresse bevorzugt für", "IPv6-Präfix gültig für", "IPv6-Präfix bevorzugt für", "DNS IPv4 Server 1", "DNS IPv4 Server 2", "DNS IPv6 Server 1", "DNS IPv6 Server 2"]) {
+        assert.ok(internet.includes(label), label);
     }
+    for (const value of ["Example ISP", "192.0.2.10", "2001:db8:1::1", "2001:db8:abcd:ed00::/56", "800 s", "700 s", "600 s", "500 s", "192.0.2.53", "198.51.100.53", "2001:db8::53", "2001:db8:2::53"]) {
+        assert.ok(internet.includes(value), value);
+        for (const html of [panel.overview(), panel.fiberOverview(), panel.detail("optics"), panel.detail("gpon"), panel.detail("stats")]) {
+            assert.ok(!html.includes(value), value);
+            assert.doesNotMatch(html, /Internet-Verbindungsdetails|IPv[46]-Adresse|DNS IPv[46] Server/);
+        }
+    }
+    assert.doesNotMatch(internet, /2026-01-01T11:00:00\+00:00|Example OLT/);
+    assert.match(panel.fiberOverview(), /Example OLT/);
 });
 
 /** Minimal DOM fixture: replacing shadow markup destroys the nav and its scroll position,
@@ -168,6 +188,11 @@ test("live sensor updates keep the same navigation and horizontal scroll positio
     const shadow = new ShadowFixture();
     const {panel} = makePanel(shadow);
     panel.render();
+    const internetTab = shadow.tabs.find(b => b.dataset.tab === "internet");
+    assert.equal(shadow.tabs[1], internetTab);
+    internetTab.emit("click");
+    assert.equal(panel.tab, "internet");
+    assert.equal(internetTab.attributes["aria-pressed"], "true");
     const nav = shadow.querySelector("nav");
     nav.scrollLeft = 160;
     const originalTabs = shadow.tabs;
@@ -222,5 +247,27 @@ test("persistent header uses latest entity configuration and connection status",
     assert.equal(serviceCall[0], "homeassistant");
     assert.equal(serviceCall[1], "update_entity");
     assert.equal(serviceCall[2].entity_id.join(","), "sensor.new_rx");
+    assert.equal(shadow.mounts, 1);
+});
+
+test("switching away from Internet removes bandwidth and IP details, including open history", () => {
+    const shadow = new ShadowFixture();
+    const {panel} = makePanel(shadow);
+    panel._panel.config.entities.ipv4_address = "sensor.test_ip";
+    panel._hass.states["sensor.test_ip"] = {state: "192.0.2.11", attributes: {}};
+    panel.render();
+    const overview = shadow.tabs.find(b => b.dataset.tab === "overview");
+    const internet = shadow.tabs.find(b => b.dataset.tab === "internet");
+    assert.doesNotMatch(shadow.querySelector("main.detail").innerHTML, /192\.0\.2\.11|Internet-Bandbreite/);
+    internet.emit("click");
+    assert.match(shadow.querySelector("main.detail").innerHTML, /192\.0\.2\.11/);
+    assert.match(shadow.querySelector("main.detail").innerHTML, /Internet-Bandbreite/);
+    panel.activeMetric = "internet_bandwidth_download";
+    panel.render();
+    assert.match(shadow.querySelector(".metric-modal-slot").innerHTML, /Internet-Bandbreite/);
+    overview.emit("click");
+    assert.equal(panel.activeMetric, null);
+    assert.equal(shadow.querySelector(".metric-modal-slot").innerHTML, "");
+    assert.doesNotMatch(shadow.querySelector("main.detail").innerHTML, /192\.0\.2\.11|Internet-Bandbreite/);
     assert.equal(shadow.mounts, 1);
 });
