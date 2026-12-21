@@ -7,3 +7,7 @@ CONF_SCAN_INTERVAL = "scan_interval"
 DEFAULT_PORT = 49000
 DEFAULT_SCAN_INTERVAL = 60
 PLATFORMS = ["sensor", "binary_sensor"]
+
+CONF_QUALITY_ENABLED = "internet_quality_enabled"
+CONF_QUALITY_TARGET = "internet_quality_target"
+DEFAULT_QUALITY_TARGET = "1.1.1.1"

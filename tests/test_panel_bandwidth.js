@@ -355,3 +355,39 @@ test("missing and partially available optical diagnoses never look normal or sho
     assert.match(partial, /monitor-warn">Warnung/);
     assert.doesNotMatch(partial, /monitor-good/);
 });
+
+test("ICMP quality is confined to the Internet tab and uses measured target", () => {
+    const {panel, storage} = makePanel();
+    for (const [key, state, unit] of [
+        ["internet_ping", "11", "ms"], ["internet_jitter", "2", "ms"],
+        ["internet_packet_loss", "0", "%"], ["internet_quality_status", "Gut", ""],
+        ["internet_reachable", "on", ""], ["internet_ping_avg", "12", "ms"],
+    ]) {
+        const id = "sensor.test_" + key;
+        panel._panel.config.entities[key] = id;
+        panel._hass.states[id] = {state, attributes: {unit_of_measurement:unit, target:"1.1.1.1", measured_at:new Date().toISOString()}};
+    }
+    const html = panel.internetOverview();
+    assert.match(html, /Internetqualität · ICMP/);
+    assert.match(html, /1\.1\.1\.1/);
+    assert.match(html, /monitor-good">Gut/);
+    assert.match(html, /Prüfziel erreichbar.*monitor-good">Ja/);
+    for (const key of ["internet_ping", "internet_jitter", "internet_packet_loss"]) {
+        assert.match(html, new RegExp('data-metric="'+key+'"'));
+    }
+    assert.doesNotMatch(panel.overview(), /Internetqualität · ICMP/);
+    panel.recordMetricHistory();
+    panel._lastMetricSample = 0;
+    panel.recordMetricHistory();
+    const key = "fritzbox-gpon-cockpit-history:sensor.test_internet_ping:1.1.1.1";
+    assert.equal(JSON.parse(storage.get(key)).length, 1);
+    panel.activeMetric = "internet_ping";
+    assert.match(panel.metricModal(), /<polyline/);
+});
+
+test("ICMP missing states are not an all-clear", () => {
+    const {panel} = makePanel();
+    const html = panel.internetQualityPanel();
+    assert.match(html, /Nicht verfügbar/);
+    assert.doesNotMatch(html, /monitor-good">Gut|monitor-good">Ja/);
+});

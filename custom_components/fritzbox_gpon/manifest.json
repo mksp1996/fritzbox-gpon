@@ -1,7 +1,7 @@
 {
   "domain": "fritzbox_gpon",
   "name": "FRITZ!Box GPON",
-  "version": "0.1.74",
+  "version": "0.1.75",
   "documentation": "https://github.com/mksp1996/fritzbox-gpon",
   "config_flow": true,
   "iot_class": "local_polling",
@@ -9,5 +9,7 @@
     "panel_custom",
     "lovelace"
   ],
-  "requirements": []
+  "requirements": [
+    "icmplib==3.0.4"
+  ]
 }

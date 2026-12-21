@@ -1,0 +1,30 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect FRITZ!Box",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "username": "Username",
+          "password": "Password"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Settings",
+        "data": {
+          "scan_interval": "Polling interval (seconds)",
+          "internet_quality_enabled": "Monitor internet quality",
+          "internet_quality_target": "ICMP target (IPv4/IPv6 address)"
+        }
+      }
+    },
+    "error": {
+      "invalid_quality_target": "Enter a valid unicast IP address."
+    }
+  }
+}

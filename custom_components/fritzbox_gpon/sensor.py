@@ -11,6 +11,13 @@ MAX_HISTORY_ATTRIBUTES = 200
 MAX_CONNECTION_EVENTS_ATTRIBUTES = 8
 
 SENSORS = {
+    "internet_ping": ("Internet Ping aktuell", "mdi:timer-outline", "measurement", "ms"),
+    "internet_ping_avg": ("Internet Ping Durchschnitt", "mdi:timer-outline", "measurement", "ms"),
+    "internet_ping_min": ("Internet Ping Minimum", "mdi:timer-outline", "measurement", "ms"),
+    "internet_ping_max": ("Internet Ping Maximum", "mdi:timer-outline", "measurement", "ms"),
+    "internet_jitter": ("Internet Jitter", "mdi:chart-line", "measurement", "ms"),
+    "internet_packet_loss": ("Internet Paketverlust", "mdi:percent", "measurement", "%"),
+    "internet_quality_status": ("Internet Qualitätsstatus", "mdi:traffic-light", None, None),
     "rx_power": ("Optische Empfangsleistung (RX)", "mdi:arrow-down-bold-circle-outline", "measurement", "dBm"),
     "sfp_temperature": ("Glasfaser-Lasertemperatur", "mdi:thermometer", "measurement", "°C"),
     "sfp_connection_status": ("Glasfaser-SFP-Verbindungsstatus", "mdi:lan-connect", None, None),
@@ -112,9 +119,14 @@ SENSORS = {
 }
 
 
+QUALITY_KEYS = {"internet_ping", "internet_ping_avg", "internet_ping_min", "internet_ping_max",
+                "internet_jitter", "internet_packet_loss", "internet_quality_status"}
+
+
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([GponSensor(coordinator, entry, key, meta) for key, meta in SENSORS.items()])
+    async_add_entities([GponSensor(coordinator.quality if key in QUALITY_KEYS else coordinator, entry, key, meta)
+                        for key, meta in SENSORS.items()])
 
 
 class GponSensor(CoordinatorEntity, SensorEntity):
@@ -134,7 +146,7 @@ class GponSensor(CoordinatorEntity, SensorEntity):
         )
         if key.startswith("data_usage_"):
             self._attr_device_class = SensorDeviceClass.DATA_SIZE
-        elif unit == "s":
+        elif unit in {"s", "ms"}:
             self._attr_device_class = SensorDeviceClass.DURATION
         elif key in {"ipv4_connected_since", "ipv6_connected_since"}:
             self._attr_device_class = SensorDeviceClass.TIMESTAMP
@@ -149,11 +161,11 @@ class GponSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def available(self):
-        return super().available and self.key in self.coordinator.data
+        return super().available and self.key in (self.coordinator.data or {})
 
     @property
     def native_value(self):
-        item = self.coordinator.data.get(self.key)
+        item = (self.coordinator.data or {}).get(self.key)
         if not isinstance(item, dict):
             return None
         value = item.get("value")
@@ -177,11 +189,16 @@ class GponSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self):
-        data = self.coordinator.data
+        data = self.coordinator.data or {}
         item = data.get(self.key)
         attrs = {
             "tr064_field": item.get("source") if isinstance(item, dict) else None,
         }
+
+        if self.key in QUALITY_KEYS and isinstance(item, dict):
+            attrs.update({name: item[name] for name in (
+                "target", "measured_at", "packets_sent", "packets_received",
+            ) if name in item})
 
         # Small coverage metadata for the Internet consumption cards.
         if self.key.startswith("data_usage_") and isinstance(item, dict):

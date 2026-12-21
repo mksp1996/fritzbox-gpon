@@ -21,6 +21,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = hass.data[DOMAIN][entry.entry_id]
     async_add_entities([
         FiberInternetActive(coordinator, entry),
+        InternetReachable(coordinator.quality, entry),
         *(OpticalProblem(coordinator, entry, key, name) for key, name in OPTICAL_PROBLEMS.items()),
     ])
 
@@ -91,3 +92,18 @@ class OpticalProblem(CoordinatorEntity, BinarySensorEntity):
                 "measurement_source", "warning_margin_db",
             ) if name in item
         }} if isinstance(item, dict) else {}
+
+
+class InternetReachable(OpticalProblem):
+    """At least one ICMP reply from the configured target."""
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+
+    def __init__(self, coordinator, entry):
+        super().__init__(coordinator, entry, "internet_reachable", "Internet Prüfziel erreichbar")
+
+    @property
+    def extra_state_attributes(self):
+        item = (self.coordinator.data or {}).get(self.key, {})
+        return {name: item[name] for name in (
+            "source", "target", "measured_at", "packets_sent", "packets_received",
+        ) if name in item}

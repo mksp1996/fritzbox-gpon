@@ -1,0 +1,30 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "FRITZ!Box verbinden",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "username": "Benutzername",
+          "password": "Passwort"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Einstellungen",
+        "data": {
+          "scan_interval": "Abfrageintervall (Sekunden)",
+          "internet_quality_enabled": "Internetqualität überwachen",
+          "internet_quality_target": "ICMP-Prüfziel (IPv4/IPv6-Adresse)"
+        }
+      }
+    },
+    "error": {
+      "invalid_quality_target": "Bitte eine gültige Unicast-IP-Adresse eingeben."
+    }
+  }
+}

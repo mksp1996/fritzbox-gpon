@@ -13,6 +13,7 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, PLATFORMS
 from .coordinator import GponCoordinator
+from .quality_coordinator import QualityCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 LEGACY_DASHBOARD_URL = "fritzbox-gpon"
@@ -34,7 +35,7 @@ def _get_panel_entities(hass: HomeAssistant, entry) -> dict[str, str]:
         item.unique_id[len(prefix):]: item.entity_id
         for item in er.async_entries_for_config_entry(registry, entry.entry_id)
         if item.platform == DOMAIN
-        and item.domain == "sensor"
+        and item.domain in {"sensor", "binary_sensor"}
         and item.unique_id.startswith(prefix)
     }
 
@@ -79,7 +80,7 @@ async def _async_register_panel(hass: HomeAssistant, entry) -> None:
         frontend_url_path=PANEL_URL,
         sidebar_title=PANEL_TITLE,
         sidebar_icon=PANEL_ICON,
-        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.74",
+        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.75",
         config={
             "entities": entities,
             "device_name": "FRITZ!Box Fiber",
@@ -98,10 +99,17 @@ async def _async_register_panel(hass: HomeAssistant, entry) -> None:
 async def async_setup_entry(hass: HomeAssistant, entry) -> bool:
     coordinator = GponCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
+    coordinator.quality = QualityCoordinator(hass, entry)
+    await coordinator.quality.async_refresh()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await _async_register_panel(hass, entry)
+    entry.async_on_unload(entry.add_update_listener(_async_reload_options))
     return True
+
+
+async def _async_reload_options(hass, entry):
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry) -> bool:

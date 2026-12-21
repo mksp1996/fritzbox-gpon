@@ -1,4 +1,8 @@
 const META = {
+ internet_ping:["Ping aktuell","timer"],internet_ping_avg:["Ping Durchschnitt","timer"],
+ internet_ping_min:["Ping Minimum","timer"],internet_ping_max:["Ping Maximum","timer"],
+ internet_jitter:["Jitter","activity"],internet_packet_loss:["Paketverlust","activity"],
+ internet_quality_status:["Internetqualität","activity"],internet_reachable:["Prüfziel erreichbar","network"],
  connection_rate_down:["GPON Download","download"],connection_rate_up:["GPON Upload","upload"],
  internet_provider:["Internetanbieter","network"],
  ipv4_connection_status:["IPv4-Status","network"],ipv4_connection_uptime:["IPv4-Verbindungsdauer","timer"],
@@ -40,7 +44,8 @@ const META = {
 };
 const GPON_METRIC_HISTORY_KEYS=["connection_rate_down","connection_rate_up","rx_power","tx_power"];
 const INTERNET_METRIC_HISTORY_KEYS=["internet_bandwidth_download","internet_bandwidth_upload"];
-const METRIC_HISTORY_KEYS=[...GPON_METRIC_HISTORY_KEYS,...INTERNET_METRIC_HISTORY_KEYS];
+const QUALITY_HISTORY_KEYS=["internet_ping","internet_jitter","internet_packet_loss"];
+const METRIC_HISTORY_KEYS=[...GPON_METRIC_HISTORY_KEYS,...INTERNET_METRIC_HISTORY_KEYS,...QUALITY_HISTORY_KEYS];
 const ICONS={
  download:'<path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/>',
  upload:'<path d="M12 21V9m-5 5 5-5 5 5M4 4h16"/>',
@@ -81,19 +86,25 @@ class FritzboxGponPanel extends HTMLElement {
  esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
  row(k){if(!META[k]||!this.entity(k))return "";return '<div class="row"><span>'+this.esc(META[k][0])+'</span><b>'+this.esc(this.val(k))+'</b></div>';}
  tile(k,t,label=META[k][0]){return '<button type="button" class="metric '+t+'" data-metric="'+k+'" aria-label="Verlauf für '+META[k][0]+' öffnen"><div class="mi">'+this.icon(META[k][1])+'</div><div><small>'+this.esc(label)+'</small><strong>'+this.esc(this.val(k))+'</strong><em>Verlauf anzeigen</em></div><i class="spark"></i></button>';}
-recordMetricHistory(){
+historyStorageKey(key){
+  const entityId=this._panel?.config?.entities?.[key]||key;
+  const target=QUALITY_HISTORY_KEYS.includes(key)?(this.entity(key)?.attributes?.target||this.entity("internet_quality_status")?.attributes?.target):null;
+  return "fritzbox-gpon-cockpit-history:"+entityId+(target?":"+target:"");
+ }
+ recordMetricHistory(){
   if(!this._hass||!this._panel)return;
   const now=Date.now();if(now-this._lastMetricSample<30000)return;this._lastMetricSample=now;
   for(const key of METRIC_HISTORY_KEYS){
    const entity=this.entity(key),value=Number(entity?.state);if(!entity||!Number.isFinite(value)||["unknown","unavailable"].includes(entity.state))continue;
-   const entityId=this._panel?.config?.entities?.[key]||key,storageKey="fritzbox-gpon-cockpit-history:"+entityId;
-   try{const points=JSON.parse(localStorage.getItem(storageKey)||"[]");points.push([now,value]);const cutoff=now-7*24*60*60*1000;localStorage.setItem(storageKey,JSON.stringify(points.filter(p=>Array.isArray(p)&&Number(p[0])>=cutoff).slice(-2000)));}
+   const quality=QUALITY_HISTORY_KEYS.includes(key),sampleTime=quality?Date.parse(entity.attributes?.measured_at):now;
+   if(quality&&(!Number.isFinite(sampleTime)||!entity.attributes?.target))continue;
+   const storageKey=this.historyStorageKey(key);
+   try{const points=JSON.parse(localStorage.getItem(storageKey)||"[]");if(quality&&points.some(p=>p[0]===sampleTime))continue;points.push([sampleTime,value]);const cutoff=now-7*24*60*60*1000;localStorage.setItem(storageKey,JSON.stringify(points.filter(p=>Array.isArray(p)&&Number(p[0])>=cutoff).slice(-2000)));}
    catch(err){console.warn("FRITZ!Box GPON: Cockpit-Verlauf konnte nicht gespeichert werden",err);}
   }
  }
  metricHistory(key){
-  const entityId=this._panel?.config?.entities?.[key]||key;
-  try{return JSON.parse(localStorage.getItem("fritzbox-gpon-cockpit-history:"+entityId)||"[]").map(p=>({time:Number(p[0]),value:Number(p[1])})).filter(p=>Number.isFinite(p.time)&&Number.isFinite(p.value));}catch{return [];}
+  try{return JSON.parse(localStorage.getItem(this.historyStorageKey(key))||"[]").map(p=>({time:Number(p[0]),value:Number(p[1])})).filter(p=>Number.isFinite(p.time)&&Number.isFinite(p.value));}catch{return [];}
  }
  connectionEventsPanel(){
   const sensor=this.entity("resyncs"),attrs=sensor?.attributes||{},events=Array.isArray(attrs.connection_events)?attrs.connection_events:[];
@@ -211,8 +222,23 @@ recordMetricHistory(){
   }).join("");
   return this.section("Datenverbrauch","chart",'<div class="usage-grid">'+cards+'</div><p class="monitor-note">Aufzeichnung ab der ersten gültigen Messung der 64-Bit-Internetzähler. Kalenderwoche ab Montag, Zeitzone von Home Assistant. Periodenwechsel zwischen zwei Messungen werden zeitanteilig geschätzt; nicht rekonstruierbare Zählerlücken werden ausgelassen. Keine Abrechnungsdaten des Anbieters.</p>');
  }
+ internetQualityPanel(){
+  const state=this.entity("internet_quality_status"),status=state?.state;
+  const styles={"Gut":"monitor-good","Warnung":"monitor-warn","Kritisch":"monitor-bad","Keine Antwort":"monitor-bad"};
+  const valid=Object.prototype.hasOwnProperty.call(styles,status);
+  const reach=this.entity("internet_reachable")?.state;
+  const target=valid?state.attributes?.target:null;
+  const tiles=QUALITY_HISTORY_KEYS.map(k=>this.tile(k,"blue")).join("");
+  return this.section("Internetqualität · ICMP","activity",
+   '<div class="monitor-row"><span>Qualitätsstatus</span><b class="'+(valid?styles[status]:"monitor-neutral")+'">'+this.esc(valid?status:"Nicht verfügbar")+'</b></div>'+
+   '<div class="monitor-row"><span>Prüfziel erreichbar</span><b class="'+(reach==="on"?"monitor-good":reach==="off"?"monitor-bad":"monitor-neutral")+'">'+(reach==="on"?"Ja":reach==="off"?"Keine Antwort":"Nicht verfügbar")+'</b></div>'+
+   (target?'<div class="monitor-row"><span>Prüfziel</span><b>'+this.esc(target)+'</b></div>':"")+
+   '<div class="metrics internet-metrics">'+tiles+'</div>'+
+   ["internet_ping_avg","internet_ping_min","internet_ping_max"].map(k=>this.row(k)).join("")+
+   '<p class="monitor-note">5 ICMP-Pakete je Minute von Home Assistant zum eingestellten Prüfziel. Ping aktuell = letzte erfolgreiche Antwort; Jitter = mittlere Differenz aufeinanderfolgender erfolgreicher Laufzeiten. Keine Antwort bedeutet nicht zwingend Internetausfall. Die Verlaufsdiagramme werden lokal im geöffneten Cockpit aufgezeichnet.</p>');
+ }
  internetOverview(){
-  return '<div class="internet-view">'+this.internetBandwidthPanel()+this.dataUsagePanel()+this.internetDetailsPanel()+this.section("Internet-Bandbreite · letzte 24 Stunden","chart",this.metricStatistics(INTERNET_METRIC_HISTORY_KEYS))+'</div>';
+  return '<div class="internet-view">'+this.internetBandwidthPanel()+this.internetQualityPanel()+this.dataUsagePanel()+this.internetDetailsPanel()+this.section("Internet-Bandbreite · letzte 24 Stunden","chart",this.metricStatistics(INTERNET_METRIC_HISTORY_KEYS))+'</div>';
  }
  overview(){
  const optical=["rx_power","tx_power","rx_power_min","rx_power_max","tx_power_min","tx_power_max"].map(k=>this.row(k)).join("");
