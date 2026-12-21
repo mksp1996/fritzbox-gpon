@@ -5,12 +5,12 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-function makePanel() {
+function makePanel(shadowRoot = {}) {
     const storage = new Map();
     let Panel;
     const context = {
         HTMLElement: class {
-            attachShadow() { this.shadowRoot = {}; }
+            attachShadow() { this.shadowRoot = shadowRoot; }
         },
         customElements: {
             get() { return undefined; },
@@ -124,4 +124,103 @@ test("WAN protocol and DNS details are visible without using real device address
         assert.match(html, /2001:db8::53/);
         assert.doesNotMatch(html, /2026-01-01T11:00:00\+00:00/);
     }
+});
+
+/** Minimal DOM fixture: replacing shadow markup destroys the nav and its scroll position,
+ * just as in the mobile browser. Partial content replacements leave it mounted. */
+class ElementFixture {
+    constructor(dataset = {}) {
+        this.dataset = dataset;
+        this.textContent = "";
+        this.scrollLeft = 0;
+        this.listeners = {};
+        this.attributes = {};
+        const classes = new Set();
+        this.classList = {
+            toggle: (name, enabled) => enabled ? classes.add(name) : classes.delete(name),
+            contains: name => classes.has(name),
+        };
+    }
+    addEventListener(type, cb) { (this.listeners[type] ??= []).push(cb); }
+    setAttribute(name, value) { this.attributes[name] = value; }
+    emit(type, target = this) {
+        for (const cb of this.listeners[type] || []) cb({target});
+    }
+}
+class ShadowFixture {
+    constructor() { this.mounts = 0; this.elements = {}; this.tabs = []; }
+    set innerHTML(markup) {
+        this.mounts++;
+        this.elements = {};
+        for (const selector of [".shell", "nav", ".model", ".status", ".count", ".refresh", ".menu-toggle", "main.detail", ".metric-modal-slot"]) {
+            const exists = selector.startsWith(".") || selector.includes(".")
+                ? markup.includes('class="' + selector.split(".").pop() + '"')
+                : markup.includes("<" + selector);
+            if (exists) this.elements[selector] = new ElementFixture();
+        }
+        this.tabs = [...markup.matchAll(/data-tab="([^"]+)"/g)].map(m => new ElementFixture({tab: m[1]}));
+    }
+    querySelector(selector) { return this.elements[selector] ?? null; }
+    querySelectorAll(selector) { return selector === "[data-tab]" ? this.tabs : []; }
+}
+
+test("live sensor updates keep the same navigation and horizontal scroll position", () => {
+    const shadow = new ShadowFixture();
+    const {panel} = makePanel(shadow);
+    panel.render();
+    const nav = shadow.querySelector("nav");
+    nav.scrollLeft = 160;
+    const originalTabs = shadow.tabs;
+    const originalBody = shadow.querySelector("main.detail").innerHTML;
+    panel.hass = {states: {
+        ...panel._hass.states,
+        "sensor.renamed_download": {state: "1200", attributes: {unit_of_measurement: "Mbit/s"}},
+    }};
+    assert.equal(shadow.mounts, 1);
+    assert.equal(shadow.querySelector("nav"), nav);
+    assert.equal(nav.scrollLeft, 160);
+    assert.equal(shadow.tabs, originalTabs);
+    assert.notEqual(shadow.querySelector("main.detail").innerHTML, originalBody);
+    assert.match(shadow.querySelector("main.detail").innerHTML, /1,2 Gbit\/s/);
+});
+
+test("repeated updates and tab switches preserve the navigation without duplicate listeners", () => {
+    const shadow = new ShadowFixture();
+    const {panel} = makePanel(shadow);
+    panel.render();
+    const nav = shadow.querySelector("nav");
+    nav.scrollLeft = 220;
+    const statistics = shadow.tabs.find(b => b.dataset.tab === "stats");
+    for (let i = 0; i < 10; i++) panel.hass = {...panel._hass};
+    panel.narrow = true;
+    statistics.emit("click");
+    assert.equal(shadow.mounts, 1);
+    assert.equal(statistics.listeners.click.length, 1);
+    assert.equal(panel.tab, "stats");
+    assert.equal(statistics.classList.contains("active"), true);
+    assert.equal(statistics.attributes["aria-pressed"], "true");
+    assert.equal(shadow.tabs[0].classList.contains("active"), false);
+    assert.equal(shadow.querySelector("nav"), nav);
+    assert.equal(nav.scrollLeft, 220);
+    assert.match(shadow.querySelector("main.detail").innerHTML, /Erweiterte Statistiken/);
+});
+
+test("persistent header uses latest entity configuration and connection status", () => {
+    const shadow = new ShadowFixture();
+    const {panel} = makePanel(shadow);
+    panel.render();
+    let serviceCall;
+    panel.panel = {config: {device_name: "Test Fiber", entities: {rx_power: "sensor.new_rx"}}};
+    panel.hass = {states: {}, callService(...args) { serviceCall = args; }};
+    assert.equal(shadow.querySelector(".model").textContent, "Test Fiber");
+    assert.equal(shadow.querySelector(".status").textContent, "Warte auf Sensoren");
+    assert.equal(shadow.querySelector(".status").classList.contains("waiting"), true);
+    assert.equal(shadow.querySelector(".count").textContent, "0 / 1 Sensoren verfügbar");
+    const refresh = shadow.querySelector(".refresh");
+    assert.equal(refresh.listeners.click.length, 1);
+    refresh.emit("click");
+    assert.equal(serviceCall[0], "homeassistant");
+    assert.equal(serviceCall[1], "update_entity");
+    assert.equal(serviceCall[2].entity_id.join(","), "sensor.new_rx");
+    assert.equal(shadow.mounts, 1);
 });

@@ -1,3 +1,7 @@
+## 0.1.71
+- Behebt das Zurückspringen der horizontalen Cockpit-Navigation beim Wischen auf Mobilgeräten. Die Reiterleiste bleibt bei Home-Assistant-Aktualisierungen erhalten; nur geänderte Inhalte werden neu aufgebaut.
+- Reiterwechsel, Sensoraktualisierung und Verlaufsdialoge bleiben verfügbar. Bestehende Sensoren und Datenquellen bleiben unverändert; Panel-Cache aktualisiert.
+
 ## 0.1.70
 - Ergänzt 18 Sensoren für den Internetanbieter, IPv4-/IPv6-Status, Verbindungsdauer und daraus berechneten Verbindungsbeginn (UTC), WAN-IP-Adressen, IPv6-Präfix, gültige und bevorzugte IPv6-Laufzeiten sowie je zwei IPv4-/IPv6-DNS-Server.
 - Nutzt die expliziten Status- und Zeitfelder des tatsächlich aktiven WAN-Dienstes (TR-064), IP-/DNS-Angaben aus `netMoni` und die dokumentierten IPv6-/DNS-Aktionen des optionalen IGD-Dienstes. Fehlende, mehrdeutige oder nicht unterstützte Werte bleiben nicht verfügbar. Der aktuell für Standardanfragen ausgewählte DNS-Server wird nicht als solcher ausgewiesen, solange sein Auswahlfeld nicht verifiziert ist.
