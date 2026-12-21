@@ -1,3 +1,8 @@
+## 0.1.69
+- Zeigt die maximale Internet-Bandbreite für Download und Upload als separate, prominente Kacheln auf der Cockpit-Übersicht und der Glasfaser-Seite. GPON-Leitungsraten bleiben eindeutig getrennt.
+- Ergänzt die lokale Cockpit-Verlaufsanzeige und die 24-Stunden-Statistik für beide Internet-Bandbreitensensoren. Die Werte werden aus den registrierten Home-Assistant-Entitäten gelesen; fehlende Werte werden als „—“ angezeigt.
+- Responsives Layout und aktualisierter Panel-Cache. Keine Änderungen an Sensor-IDs oder Datenquellen.
+
 ## 0.1.68
 - Ergänzt zwei Sensoren für die maximal bereitgestellte Internet-Bandbreite (Download und Upload in Mbit/s): `internet_bandwidth_download` und `internet_bandwidth_upload`.
 - Verwendet den dokumentierten TR-064-Dienst `WANCommonInterfaceConfig` und die Aktion `X_AVM-DE_GetOnlineMonitor` (`Newmax_ds` / `Newmax_us`, Byte/s), ausschließlich für eine eindeutig erkannte Glasfaser-Sync-Gruppe (`FIBER`). Die Werte werden in Mbit/s umgerechnet. Fehlende oder mehrdeutige Daten bleiben nicht verfügbar.
