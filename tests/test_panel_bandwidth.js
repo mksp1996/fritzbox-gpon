@@ -271,3 +271,40 @@ test("switching away from Internet removes bandwidth and IP details, including o
     assert.doesNotMatch(shadow.querySelector("main.detail").innerHTML, /192\.0\.2\.11|Internet-Bandbreite/);
     assert.equal(shadow.mounts, 1);
 });
+
+test("data usage is rendered only on the Internet tab, in scaled units with coverage notes", () => {
+    const {panel} = makePanel();
+    for (const [period, multiplier] of [["day", 1], ["week", 10], ["month", 100], ["year", 1000]]) {
+        for (const [direction, number] of [["download", 48600000000], ["upload", 12300000000], ["total", 60900000000]]) {
+            const key = "data_usage_" + period + "_" + direction;
+            const id = "sensor.test_" + key;
+            panel._panel.config.entities[key] = id;
+            panel._hass.states[id] = {state: String(number * multiplier), attributes: {
+                unit_of_measurement: "B", partial: period === "day", estimated: period === "week",
+            }};
+        }
+    }
+    const html = panel.internetOverview();
+    for (const label of ["Datenverbrauch", "Heute", "Diese Woche", "Diesen Monat", "Dieses Jahr",
+        "48,6 GB", "12,3 GB", "60,9 GB", "4,86 TB", "Teilzeitraum / Zählerlücke", "Zeitanteilig geschätzt"]) {
+        assert.ok(html.includes(label), label);
+    }
+    for (const other of [panel.overview(), panel.fiberOverview(), panel.detail("optics"), panel.detail("gpon"), panel.detail("stats")]) {
+        assert.doesNotMatch(other, /Datenverbrauch|48,6 GB|4,86 TB/);
+    }
+});
+
+test("data usage respects Home Assistant's converted units and unavailable entities", () => {
+    const {panel} = makePanel();
+    panel._panel.config.entities.data_usage_day_download = "sensor.usage";
+    panel._hass.states["sensor.usage"] = {state: "1.5", attributes: {unit_of_measurement: "TB"}};
+    assert.equal(panel.usageValue("data_usage_day_download"), "1,5 TB");
+    panel._hass.states["sensor.usage"] = {state: "1", attributes: {unit_of_measurement: "GiB"}};
+    assert.equal(panel.usageValue("data_usage_day_download"), "1,07 GB");
+    panel._hass.states["sensor.usage"].state = "0";
+    assert.equal(panel.usageValue("data_usage_day_download"), "0 B");
+    panel._hass.states["sensor.usage"].state = "unavailable";
+    assert.equal(panel.usageValue("data_usage_day_download"), "—");
+    assert.equal(panel.usageValue("data_usage_day_upload"), "—");
+    assert.doesNotMatch(panel.dataUsagePanel(), /NaN|undefined|Teilzeitraum \/ Zählerlücke<\/small>/);
+});

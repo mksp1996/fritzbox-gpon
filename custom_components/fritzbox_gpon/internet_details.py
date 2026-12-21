@@ -58,6 +58,23 @@ def local_control_url(base_url, control):
     return urljoin(base_url, control.lstrip("/"))
 
 
+def discover_igd_services(root, base_url):
+    """Find uniquely advertised local IP and common-interface IGD services."""
+    candidates = {"WANIPConnection": [], "WANCommonInterfaceConfig": []}
+    for node in root.iter():
+        if node.tag.rsplit("}", 1)[-1] != "service":
+            continue
+        fields = {child.tag.rsplit("}", 1)[-1]: (child.text or "").strip() for child in node}
+        kind = fields.get("serviceType", "")
+        service_kind = kind.rsplit(":", 1)[0].rsplit(":", 1)[-1]
+        if service_kind not in candidates:
+            continue
+        url = local_control_url(base_url, fields.get("controlURL"))
+        if url:
+            candidates[service_kind].append({"serviceType": kind, "url": url})
+    return tuple(items[0] if len(items) == 1 else None for items in candidates.values())
+
+
 def select_wan_service(default_service, services):
     """Select the uniquely matching advertised WAN service, never a guess."""
     match = re.fullmatch(r"\d+\.(WANIPConnection|WANPPPConnection)\.(\d+)", _text(default_service) or "")

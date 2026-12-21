@@ -1,3 +1,10 @@
+## 0.1.73
+- Ergänzt 12 Datenverbrauchssensoren (Download, Upload und Gesamt für Tag, Kalenderwoche, Monat und Jahr). Sie erscheinen ausschließlich im Reiter „Internet“, in automatisch skalierten B/kB/MB/GB/TB.
+- Nutzt die expliziten 64-Bit-Zähler aus dem optionalen IGD-Dienst WANCommonInterfaceConfig, Aktion GetAddonInfos (`NewX_AVM_DE_TotalBytesReceived64` / `NewX_AVM_DE_TotalBytesSent64`); keine unsichere 32-Bit-Rückfallberechnung. Fehlen die Felder, bleiben die entsprechenden Verbrauchssensoren nicht verfügbar. Quelle: [FRITZ! IGD2-Schnittstellendokumentation](https://fritz.com/fileadmin/user_upload/Global/Service/Schnittstellen/IGD2.pdf).
+- Speichert den letzten Zählerstand und die aktuellen Kalendersummen pro Integration lokal in Home Assistant. Keine rückwirkenden Verbrauchsdaten: die erste Messung ist die Basis. Wochen beginnen montags in der eingestellten Home-Assistant-Zeitzone. Deltas über Kalendergrenzen werden nach Zeitanteil geschätzt und gekennzeichnet.
+- Bei erkanntem Zählerrückgang bleiben zuvor gemessene Summen erhalten; das nicht rekonstruierbare Intervall wird ausgelassen und der Zeitraum als unvollständig markiert. Nicht erkannte Zählerneustarts und genaue Verkehrsmengen zwischen Abfragen sind nicht rekonstruierbar. Kein Abgleich mit Anbieterabrechnungen.
+- Bestehende GPON-Sensoren, Datenquellen und Entity-IDs bleiben unverändert. Panel-Cache aktualisiert.
+
 ## 0.1.72
 - Neuer Cockpit-Reiter „Internet“ direkt neben der Übersicht: maximale bereitgestellte Internet-Bandbreite (Download/Upload), Verlauf und 24-Stunden-Statistik, Internetanbieter, IPv4-/IPv6-Verbindungsdaten, IP-Adressen, IPv6-Präfix und Laufzeiten sowie DNS-Server an einem Ort.
 - Internet-Bandbreite und WAN-/DNS-Daten werden nicht mehr in der Übersicht, Glasfaseransicht oder allgemeinen Statistik angezeigt. Physische GPON-Raten, Glasfaserdiagnose und optische Messwerte bleiben in den bisherigen Ansichten.

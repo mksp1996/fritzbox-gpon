@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 import importlib.util
 from pathlib import Path
 import unittest
+import xml.etree.ElementTree as ET
 
 path = Path(__file__).resolve().parents[1] / "custom_components/fritzbox_gpon/internet_details.py"
 spec = importlib.util.spec_from_file_location("internet_details", path)
@@ -11,6 +12,19 @@ spec.loader.exec_module(details)
 
 
 class TestInternetDetails(unittest.TestCase):
+    def test_discover_igd_common_and_ip_services_independently(self):
+        base = "http://router:49000/"
+        ip = '<service><serviceType>urn:schemas-upnp-org:service:WANIPConnection:2</serviceType><controlURL>/igdupnp/ip</controlURL></service>'
+        common = '<service><serviceType>urn:schemas-upnp-org:service:WANCommonInterfaceConfig:1</serviceType><controlURL>/igdupnp/common</controlURL></service>'
+        def root(*services):
+            return ET.fromstring('<root xmlns="urn:schemas-upnp-org:device-1-0"><serviceList>' + "".join(services) + '</serviceList></root>')
+        ip_service, common_service = details.discover_igd_services(root(ip, common), base)
+        self.assertEqual(ip_service["url"], base + "igdupnp/ip")
+        self.assertEqual(common_service, {"serviceType": "urn:schemas-upnp-org:service:WANCommonInterfaceConfig:1", "url": base + "igdupnp/common"})
+        self.assertEqual(details.discover_igd_services(root(common), base), (None, common_service))
+        self.assertEqual(details.discover_igd_services(root(ip, common, common), base), (ip_service, None))
+        self.assertEqual(details.discover_igd_services(root(ip, common.replace("/igdupnp/common", "https://example.test/common")), base), (ip_service, None))
+
     def test_select_active_wan_service_only(self):
         ip = {"serviceType": "urn:dslforum-org:service:WANIPConnection:1",
               "serviceId": "urn:WANIPConnection-com:serviceId:WANIPConnection1", "url": "http://router/upnp/ip"}

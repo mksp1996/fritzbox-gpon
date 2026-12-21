@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.const import UnitOfDataRate, UnitOfInformation, UnitOfTime
 from homeassistant.helpers.entity import DeviceInfo
@@ -80,6 +80,18 @@ SENSORS = {
     "dns_ipv6_server_2": ("DNS IPv6 Server 2", "mdi:dns", None, None),
     "internet_bandwidth_download": ("Internet-Bandbreite Download (max.)", "mdi:download", "measurement", "Mbit/s"),
     "internet_bandwidth_upload": ("Internet-Bandbreite Upload (max.)", "mdi:upload", "measurement", "Mbit/s"),
+    "data_usage_day_download": ("Datenverbrauch Download heute", "mdi:download", "total", "B"),
+    "data_usage_day_upload": ("Datenverbrauch Upload heute", "mdi:upload", "total", "B"),
+    "data_usage_day_total": ("Datenverbrauch Gesamt heute", "mdi:chart-bar", "total", "B"),
+    "data_usage_week_download": ("Datenverbrauch Download diese Woche", "mdi:download", "total", "B"),
+    "data_usage_week_upload": ("Datenverbrauch Upload diese Woche", "mdi:upload", "total", "B"),
+    "data_usage_week_total": ("Datenverbrauch Gesamt diese Woche", "mdi:chart-bar", "total", "B"),
+    "data_usage_month_download": ("Datenverbrauch Download diesen Monat", "mdi:download", "total", "B"),
+    "data_usage_month_upload": ("Datenverbrauch Upload diesen Monat", "mdi:upload", "total", "B"),
+    "data_usage_month_total": ("Datenverbrauch Gesamt diesen Monat", "mdi:chart-bar", "total", "B"),
+    "data_usage_year_download": ("Datenverbrauch Download dieses Jahr", "mdi:download", "total", "B"),
+    "data_usage_year_upload": ("Datenverbrauch Upload dieses Jahr", "mdi:upload", "total", "B"),
+    "data_usage_year_total": ("Datenverbrauch Gesamt dieses Jahr", "mdi:chart-bar", "total", "B"),
     "connection_rate_down": ("Glasfaser Verbindungsrate Download", "mdi:download", "measurement", "Gbit/s"),
     "connection_rate_up": ("Glasfaser Verbindungsrate Upload", "mdi:upload", "measurement", "Gbit/s"),
     "best_train_state": ("Glasfaser Trainingsstatus", "mdi:check-network-outline", None, None),
@@ -115,7 +127,9 @@ class GponSensor(CoordinatorEntity, SensorEntity):
             else UnitOfTime.SECONDS if unit == "s"
             else unit
         )
-        if unit == "s":
+        if key.startswith("data_usage_"):
+            self._attr_device_class = SensorDeviceClass.DATA_SIZE
+        elif unit == "s":
             self._attr_device_class = SensorDeviceClass.DURATION
         elif key in {"ipv4_connected_since", "ipv6_connected_since"}:
             self._attr_device_class = SensorDeviceClass.TIMESTAMP
@@ -147,12 +161,26 @@ class GponSensor(CoordinatorEntity, SensorEntity):
         return value
 
     @property
+    def last_reset(self):
+        # Known calendar boundaries are explicit, even when the first value
+        # of a new period is higher than the last value of the previous one.
+        if self.key.startswith("data_usage_"):
+            item = (self.coordinator.data or {}).get(self.key, {})
+            if isinstance(item, dict) and item.get("period_start"):
+                return datetime.fromisoformat(item["period_start"]).astimezone(timezone.utc)
+        return None
+
+    @property
     def extra_state_attributes(self):
         data = self.coordinator.data
         item = data.get(self.key)
         attrs = {
             "tr064_field": item.get("source") if isinstance(item, dict) else None,
         }
+
+        # Small coverage metadata for the Internet consumption cards.
+        if self.key.startswith("data_usage_") and isinstance(item, dict):
+            attrs.update({name: item[name] for name in ("period_start", "partial", "estimated") if name in item})
 
         # Only chart-backed utilization entities need the sampled arrays. Keep a
         # small recent window so Recorder never receives multi-day JSON payloads.

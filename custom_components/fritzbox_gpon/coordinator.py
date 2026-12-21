@@ -13,9 +13,10 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.helpers.storage import Store
 from .inetov import parse_inetov, merge_inetov
 from .internet_bandwidth import ONLINE_MONITOR_ACTION, read_internet_bandwidth
+from .data_usage import parse_consumption_counters, update_usage
 from .internet_details import (
     local_control_url, select_wan_service, parse_wan_info, parse_provider,
-    parse_netmoni, parse_igd_ipv6, parse_igd_dns,
+    parse_netmoni, parse_igd_ipv6, parse_igd_dns, discover_igd_services,
 )
 from .const import DOMAIN, CONF_HOST, CONF_PORT, CONF_USERNAME, CONF_PASSWORD, CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
 
@@ -78,6 +79,7 @@ class GponCoordinator(DataUpdateCoordinator):
         self._wan_services = []
         self._layer3_service = None
         self._igd_service = None
+        self._igd_common_service = None
         self._igd_next_discovery = 0
         self.device_info_control_url = None
         self.device_info_service_type = None
@@ -91,6 +93,8 @@ class GponCoordinator(DataUpdateCoordinator):
         self._utilization_last_sample = None
         self._connection_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_connection_events")
         self._connection_state = None
+        self._usage_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_data_usage")
+        self._usage_state = None
         self.web_base_url = f"http://{self.host}"
         super().__init__(hass, _LOGGER, name=DOMAIN,
             update_interval=timedelta(seconds=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)))
@@ -526,27 +530,42 @@ class GponCoordinator(DataUpdateCoordinator):
     async def _discover_igd(self, session):
         """Discover the optional IGD status service; no setting is changed."""
         now = asyncio.get_running_loop().time()
-        if self._igd_service or now < self._igd_next_discovery:
+        if (self._igd_service and self._igd_common_service) or now < self._igd_next_discovery:
             return self._igd_service
         self._igd_next_discovery = now + 300
         base = f"http://{self.host}:{self.port}/"
         async with session.get(urljoin(base, "igddesc.xml")) as resp:
             resp.raise_for_status()
             root = ET.fromstring(await resp.text())
-        candidates = []
-        for node in root.iter():
-            if local(node.tag) != "service":
-                continue
-            vals = {local(child.tag): (child.text or "").strip() for child in node}
-            kind = vals.get("serviceType", "")
-            if not kind.rsplit(":", 1)[0].endswith(":WANIPConnection"):
-                continue
-            url = local_control_url(base, vals.get("controlURL"))
-            if url:
-                candidates.append({"serviceType": kind, "url": url})
-        if len(candidates) == 1:
-            self._igd_service = candidates[0]
+        ip_service, self._igd_common_service = discover_igd_services(root, base)
+        if ip_service:
+            self._igd_service = ip_service
         return self._igd_service
+
+    async def _fetch_usage_counters(self, session):
+        """Read only explicitly advertised IGD 64-bit Internet byte totals."""
+        await self._discover_igd(session)
+        service = self._igd_common_service
+        if not service:
+            return {}
+        reply = await self._soap_request(session, service["url"], service["serviceType"], "GetAddonInfos")
+        return parse_consumption_counters(reply)
+
+    async def _track_data_usage(self, data, counters, observed_at):
+        """Persist the baseline and calendar sums together before publication."""
+        if not counters:
+            return
+        if self._usage_state is None:
+            stored = await self._usage_store.async_load()
+            self._usage_state = stored if isinstance(stored, dict) else {}
+        state, values = update_usage(
+            self._usage_state, counters, observed_at, self.hass.config.time_zone,
+        )
+        if values:
+            if state != self._usage_state:
+                await self._usage_store.async_save(state)
+                self._usage_state = state
+            data.update(values)
 
     async def _fetch_wan_details(self, session, existing, result):
         """Read optional WAN details without retaining full SOAP responses.
@@ -912,6 +931,17 @@ class GponCoordinator(DataUpdateCoordinator):
                 except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, UpdateFailed, ValueError):
                     _LOGGER.debug("Optionale Internet-Verbindungsdetails teilweise nicht verfügbar.")
                 data.update(wan_details)
+
+                # IGD 64-bit counters are optional and have a separate, bounded
+                # local request. Never substitute WANFiber's 32-bit counters.
+                try:
+                    async with await self._get_session() as session:
+                        counters = await asyncio.wait_for(self._fetch_usage_counters(session), timeout=5)
+                    await self._track_data_usage(data, counters, datetime.now(timezone.utc))
+                except Exception:
+                    # Do not log raw SOAP replies or Storage contents; and do
+                    # not let optional usage accounting break existing sensors.
+                    _LOGGER.debug("Internet-Verbrauchszähler vorübergehend nicht verfügbar.")
 
             # Estimate local WAN traffic from deltas of cumulative byte counters.
             # This is not the provider's total GPON/PON utilization graph.
