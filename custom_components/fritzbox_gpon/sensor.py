@@ -59,6 +59,8 @@ SENSORS = {
     "packet_errors_sent": ("Glasfaser Paketfehler gesendet", "mdi:alert-circle-outline", "total_increasing", "packets"),
     "packet_errors_received": ("Glasfaser Paketfehler empfangen", "mdi:alert-circle-outline", "total_increasing", "packets"),
     "packets_multicast": ("Glasfaser Multicast-Pakete", "mdi:lan", "total_increasing", "packets"),
+    "internet_bandwidth_download": ("Internet-Bandbreite Download (max.)", "mdi:download", "measurement", "Mbit/s"),
+    "internet_bandwidth_upload": ("Internet-Bandbreite Upload (max.)", "mdi:upload", "measurement", "Mbit/s"),
     "connection_rate_down": ("Glasfaser Verbindungsrate Download", "mdi:download", "measurement", "Gbit/s"),
     "connection_rate_up": ("Glasfaser Verbindungsrate Upload", "mdi:upload", "measurement", "Gbit/s"),
     "best_train_state": ("Glasfaser Trainingsstatus", "mdi:check-network-outline", None, None),
@@ -89,13 +91,15 @@ class GponSensor(CoordinatorEntity, SensorEntity):
         self._attr_unique_id = f"{entry.entry_id}_{key}"
         self._attr_native_unit_of_measurement = (
             UnitOfInformation.BYTES if unit == "B"
-            else UnitOfDataRate.MEGABITS_PER_SECOND if key in {"traffic_download_bps", "traffic_upload_bps"}
+            else UnitOfDataRate.MEGABITS_PER_SECOND if key in {"traffic_download_bps", "traffic_upload_bps", "internet_bandwidth_download", "internet_bandwidth_upload"}
             else UnitOfDataRate.GIGABITS_PER_SECOND if key in {"connection_rate_down", "connection_rate_up"}
             else UnitOfTime.SECONDS if key == "fiber_connection_uptime"
             else unit
         )
         if key == "fiber_connection_uptime":
             self._attr_device_class = SensorDeviceClass.DURATION
+        elif key in {"internet_bandwidth_download", "internet_bandwidth_upload"}:
+            self._attr_device_class = SensorDeviceClass.DATA_RATE
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name="FRITZ!Box GPON",

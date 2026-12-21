@@ -3,6 +3,7 @@ import logging
 import hashlib
 import json
 import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape
 from datetime import timedelta, datetime, timezone
 from urllib.parse import urljoin
 import aiohttp
@@ -11,6 +12,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.helpers.storage import Store
 from .inetov import parse_inetov, merge_inetov
+from .internet_bandwidth import ONLINE_MONITOR_ACTION, read_internet_bandwidth
 from .const import DOMAIN, CONF_HOST, CONF_PORT, CONF_USERNAME, CONF_PASSWORD, CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
@@ -67,6 +69,8 @@ class GponCoordinator(DataUpdateCoordinator):
         self.username, self.password = entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD]
         self.control_url = None
         self.service_type = None
+        self.wan_common_control_url = None
+        self.wan_common_service_type = None
         self.device_info_control_url = None
         self.device_info_service_type = None
         self._device_log_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_device_log")
@@ -451,16 +455,25 @@ class GponCoordinator(DataUpdateCoordinator):
             if "WANFiber" in service_type:
                 self.service_type = service_type
                 self.control_url = urljoin(f"http://{self.host}:{self.port}/", control)
+            elif service_type.rsplit(":", 1)[0].endswith(":WANCommonInterfaceConfig") and control:
+                if not self.wan_common_control_url:
+                    self.wan_common_service_type = service_type
+                    self.wan_common_control_url = urljoin(f"http://{self.host}:{self.port}/", control)
             elif "DeviceInfo" in service_type:
                 self.device_info_service_type = service_type
                 self.device_info_control_url = urljoin(f"http://{self.host}:{self.port}/", control)
         if not self.control_url:
             raise UpdateFailed("TR-064-Dienst X_AVM-DE_WANFiber wurde in tr64desc.xml nicht gefunden.")
 
-    async def _soap_request(self, session, control_url, service_type, action):
+    async def _soap_request(self, session, control_url, service_type, action, arguments=None):
+        # Argument names are fixed by the internal TR-064 call sites.
+        action_xml = f'<u:{action} xmlns:u="{service_type}"/>'
+        if arguments:
+            args_xml = "".join(f"<{key}>{escape(str(value))}</{key}>" for key, value in arguments.items())
+            action_xml = f'<u:{action} xmlns:u="{service_type}">{args_xml}</u:{action}>'
         body = (f'<?xml version="1.0" encoding="utf-8"?>'
                 f'<s:Envelope xmlns:s="{SOAP_ENV}" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">'
-                f'<s:Body><u:{action} xmlns:u="{service_type}"/></s:Body></s:Envelope>')
+                f'<s:Body>{action_xml}</s:Body></s:Envelope>')
         headers = {"Content-Type": 'text/xml; charset="utf-8"',
                    "SOAPAction": f'"{service_type}#{action}"'}
         async with session.post(control_url, data=body.encode(), headers=headers) as resp:
@@ -476,6 +489,22 @@ class GponCoordinator(DataUpdateCoordinator):
         if not self.control_url:
             await self._discover(session)
         return await self._soap_request(session, self.control_url, self.service_type, action)
+
+    async def _fetch_internet_bandwidth(self, session):
+        """Read the maximum Internet bandwidth, not the GPON physical rate."""
+        if not self.wan_common_control_url:
+            return {}
+
+        async def read_group(index):
+            return await self._soap_request(
+                session,
+                self.wan_common_control_url,
+                self.wan_common_service_type,
+                ONLINE_MONITOR_ACTION,
+                {"NewSyncGroupIndex": index},
+            )
+
+        return await read_internet_bandwidth(read_group)
 
     async def _fetch_device_log(self):
         """Fetch AVM's structured device log and persist unseen entries."""
@@ -704,6 +733,13 @@ class GponCoordinator(DataUpdateCoordinator):
                         raise
                     except (aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, UpdateFailed) as err:
                         _LOGGER.debug("WANFiber %s nicht verfügbar: %s", action, err)
+                # Optional, documented monitor action; missing rights or fields
+                # must not affect any of the established GPON sensors.
+                if raw:
+                    try:
+                        data.update(await self._fetch_internet_bandwidth(session))
+                    except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, UpdateFailed, ValueError) as err:
+                        _LOGGER.debug("Internet-Bandbreite über TR-064 nicht verfügbar: %s", err)
             for field, value in raw.items():
                 if field in FIELD_MAP:
                     key, unit = FIELD_MAP[field]

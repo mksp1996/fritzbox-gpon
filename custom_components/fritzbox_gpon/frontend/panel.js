@@ -1,5 +1,6 @@
 const META = {
  connection_rate_down:["Download","download"],connection_rate_up:["Upload","upload"],
+ internet_bandwidth_download:["Internet-Bandbreite Download (max.)","download"],internet_bandwidth_upload:["Internet-Bandbreite Upload (max.)","upload"],
  rx_power:["RX-Leistung","target"],tx_power:["TX-Leistung","target"],
  sfp_temperature:["SFP-Lasertemperatur","activity"],sfp_voltage:["SFP-Versorgungsspannung","activity"],
  sfp_tx_bias_current:["SFP-Sendestrom","activity"],sfp_connector:["SFP-Steckverbinder","network"],
@@ -60,7 +61,7 @@ class FritzboxGponPanel extends HTMLElement {
   if(Object.prototype.hasOwnProperty.call(rateUnits,u)){
    const bits=n*rateUnits[u],abs=Math.abs(bits);let divisor=1,unit="bit/s";
    if(abs>=1e9){divisor=1e9;unit="Gbit/s";}else if(abs>=1e6){divisor=1e6;unit="Mbit/s";}else if(abs>=1e3){divisor=1e3;unit="kbit/s";}
-   const value=bits/divisor,decimals=unit==="bit/s"?0:(Math.abs(value)>=100?0:Math.abs(value)>=10?1:2);
+   const value=bits/divisor,decimals=k.startsWith("internet_bandwidth_")?(unit==="Gbit/s"?2:1):unit==="bit/s"?0:(Math.abs(value)>=100?0:Math.abs(value)>=10?1:2);
    return new Intl.NumberFormat("de-DE",{maximumFractionDigits:decimals}).format(value)+" "+unit;
   }
   return new Intl.NumberFormat("de-DE",{maximumFractionDigits:Math.abs(n)<10?2:1}).format(n)+(u?" "+u:"");
@@ -171,7 +172,7 @@ recordMetricHistory(){
  const gpon=["sfp_temperature","sfp_voltage","sfp_tx_bias_current","sfp_connector","sfp_connection_status","module_manufacturer","module_type","gpon_serial","onu_id","pon_id","ploam_status","equalization_delay","uni_type","tx_wavelength","rx_wavelength","gem_port_count","gem_ports_upstream","gem_ports_downstream","fiber_mode","best_train_state","minutes_in_showtime","fec_upstream","fec_downstream","pon_encryption_upstream","pon_encryption_downstream"].map(k=>this.row(k)).join("");
  const traffic=["traffic_download_bps","traffic_upload_bps","packets_received","packets_sent","packet_errors_received","resyncs"].map(k=>'<div class="stat"><small>'+META[k][0]+'</small><b>'+this.esc(this.val(k))+'</b></div>').join("");
  return '<div class="metrics">'+this.tile("connection_rate_down","blue")+this.tile("connection_rate_up","green")+this.tile("rx_power","blue")+this.tile("tx_power","green")+'</div>'+
- '<div class="grid"><div>'+this.section("Glasfaser-Auslastung","chart",'<h3 class="utilization-heading">Eigene Auslastung</h3>'+this.chart(["utilization_own_download_pct","utilization_own_upload_pct"])+'<div class="legend"><span><i class="legend-blue"></i> Eigener Download</span><span><i class="legend-green"></i> Eigener Upload</span></div><h3 class="utilization-heading">Gesamte Auslastung</h3>'+this.chart(["utilization_total_download_pct","utilization_total_upload_pct"])+'<div class="legend"><span><i class="legend-blue"></i> Gesamt Download</span><span><i class="legend-green"></i> Gesamt Upload</span></div>')+'</div><div>'+this.section("Verbindung","network",this.row("fiber_mode")+this.row("fiber_internet_status")+this.row("fiber_line_state")+this.row("fiber_connection_uptime")+this.row("best_train_state")+this.row("minutes_in_showtime"))+'</div></div>'+
+ '<div class="grid"><div>'+this.section("Glasfaser-Auslastung","chart",'<h3 class="utilization-heading">Eigene Auslastung</h3>'+this.chart(["utilization_own_download_pct","utilization_own_upload_pct"])+'<div class="legend"><span><i class="legend-blue"></i> Eigener Download</span><span><i class="legend-green"></i> Eigener Upload</span></div><h3 class="utilization-heading">Gesamte Auslastung</h3>'+this.chart(["utilization_total_download_pct","utilization_total_upload_pct"])+'<div class="legend"><span><i class="legend-blue"></i> Gesamt Download</span><span><i class="legend-green"></i> Gesamt Upload</span></div>')+'</div><div>'+this.section("Verbindung","network",this.row("internet_bandwidth_download")+this.row("internet_bandwidth_upload")+this.row("fiber_mode")+this.row("fiber_internet_status")+this.row("fiber_line_state")+this.row("fiber_connection_uptime")+this.row("best_train_state")+this.row("minutes_in_showtime"))+'</div></div>'+
  '<div class="grid two"><div>'+this.section("Optische Signalwerte","activity",'<div class="two">'+optical+'</div>')+'</div><div>'+this.section("GPON / SFP Informationen","cpu",'<div class="two">'+gpon+'</div>')+'</div></div>'+
  this.section("Datenverkehr & Fehler","refresh",'<div class="stats">'+traffic+'</div>')+
  this.section("Verbindungsereignisse","network",this.connectionEventsPanel())+
@@ -197,6 +198,8 @@ recordMetricHistory(){
    ["Hersteller / Modell",this.val("olt_manufacturer")],
    ["Versionsnummer",this.val("olt_version")],
    ["PON-ID",this.val("pon_id")],
+   ["Internet-Bandbreite Download (max.)",this.val("internet_bandwidth_download")],
+   ["Internet-Bandbreite Upload (max.)",this.val("internet_bandwidth_upload")],
    ["GPON-Modus",this.val("fiber_mode")],
    ["Leitungsstatus",this.val("fiber_line_state")],
    ["Internet-Verbindungsdauer",this.val("fiber_connection_uptime")],

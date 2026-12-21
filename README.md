@@ -1,3 +1,9 @@
+## 0.1.68
+- Ergänzt zwei Sensoren für die maximal bereitgestellte Internet-Bandbreite (Download und Upload in Mbit/s): `internet_bandwidth_download` und `internet_bandwidth_upload`.
+- Verwendet den dokumentierten TR-064-Dienst `WANCommonInterfaceConfig` und die Aktion `X_AVM-DE_GetOnlineMonitor` (`Newmax_ds` / `Newmax_us`, Byte/s), ausschließlich für eine eindeutig erkannte Glasfaser-Sync-Gruppe (`FIBER`). Die Werte werden in Mbit/s umgerechnet. Fehlende oder mehrdeutige Daten bleiben nicht verfügbar.
+- Internet-Bandbreite, physische GPON-Verbindungsrate und aktueller Datendurchsatz bleiben getrennt. Es handelt sich nicht um einen Speedtest oder die vertragliche Nenngeschwindigkeit; der Abgleich mit der FRITZ!OS-Übersicht muss auf der jeweiligen Box geprüft werden.
+- Cockpit um die beiden Werte erweitert; bestehende Sensoren und Entity-IDs unverändert. Panel-Cache aktualisiert.
+
 ## 0.1.67
 - Ergänzt vier Sensoren aus der bereits abgefragten FRITZ!OS-Internetübersicht `inetOv`: Modem-Software-Version, Glasfaser-Internet-Verbindungsdauer (Sekunden), Glasfaser-Internetstatus und Leitungsstatus (`line.state`).
 - Ergänzt den Binärsensor „Glasfaser-Internet aktiv“ für Automatisierungen. Er meldet nur explizite Zustände (`aktiv` / `inaktiv`); fehlende oder unbekannte Zustände bleiben unavailable. Dies ist der FRITZ!OS-Status, kein externer Internet-Erreichbarkeitstest.
