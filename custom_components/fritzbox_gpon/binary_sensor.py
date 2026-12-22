@@ -22,6 +22,11 @@ async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities([
         FiberInternetActive(coordinator, entry),
         InternetReachable(coordinator.quality, entry),
+        *(DiagnosisWarning(coordinator.diagnosis, entry, key, name) for key, name in {
+            "diagnosis_high_ping": "Internet Ping erhöht",
+            "diagnosis_high_jitter": "Internet Jitter erhöht",
+            "diagnosis_packet_loss": "Internet Paketverlust erkannt",
+        }.items()),
         *(OpticalProblem(coordinator, entry, key, name) for key, name in OPTICAL_PROBLEMS.items()),
     ])
 
@@ -107,3 +112,12 @@ class InternetReachable(OpticalProblem):
         return {name: item[name] for name in (
             "source", "target", "measured_at", "packets_sent", "packets_received",
         ) if name in item}
+
+
+class DiagnosisWarning(OpticalProblem):
+    """Problem sensors use the existing ICMP warning thresholds."""
+
+    @property
+    def extra_state_attributes(self):
+        item = (self.coordinator.data or {}).get(self.key, {})
+        return {name: item[name] for name in ("source", "threshold", "measurement") if name in item}

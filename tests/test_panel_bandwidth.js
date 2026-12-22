@@ -421,3 +421,44 @@ test("header opens native HA device details for the registered GPON device", () 
     assert.equal(link.getAttribute("href"), null);
     assert.equal(shadow.mounts, 1);
 });
+
+test("diagnosis is reachable in its own tab and export allowlists data", () => {
+    const shadow = new ShadowFixture();
+    const {panel} = makePanel(shadow);
+    const add=(key,state,attributes={})=>{
+        const id="sensor.test_"+key;
+        panel._panel.config.entities[key]=id;
+        panel._hass.states[id]={state,attributes};
+    };
+    add("diagnosis_status","Prüfziel ohne Antwort",{
+        code:"target_down_fiber_active",fiber:"aktiv",optical:"Normal",icmp:"Keine Antwort",
+        target:"192.0.2.12",password:"secret",events:[
+          {time:Date.now()/1000,kind:"icmp",before:"Gut",after:"Keine Antwort",raw:"secret"},
+          {time:Date.now()/1000,kind:"icmp",before:"Gut",after:"192.0.2.12"}
+        ]
+    });
+    add("diagnosis_24h_ping_avg","0.015",{unit_of_measurement:"s",rounds:2});
+    add("diagnosis_24h_packet_loss","20",{unit_of_measurement:"%",rounds:2});
+    add("diagnosis_high_ping","on");
+    panel.render();
+    const tab=shadow.tabs.find(b=>b.dataset.tab==="diagnosis");
+    assert.ok(tab);
+    tab.emit("click");
+    const html=shadow.querySelector("main.detail").innerHTML;
+    assert.match(html,/Prüfziel ohne Antwort \(Glasfaser aktiv\)/);
+    assert.match(html,/15 ms/);
+    assert.match(html,/Bereinigte Diagnose herunterladen/);
+    assert.doesNotMatch(html,/192\.0\.2\.12|secret/);
+    const report=panel.diagnosisReport();
+    assert.equal(report.statistics["24h"].ping_avg,15);
+    assert.equal(report.events.length,1);
+    assert.doesNotMatch(JSON.stringify(report),/192\.0\.2\.12|secret|sensor\.test_/);
+    assert.doesNotMatch(panel.overview(),/Diagnose-Export/);
+});
+
+test("diagnosis missing input never shows good or fabricated statistics", () => {
+    const {panel}=makePanel();
+    assert.equal(panel.diagnosisReport().diagnosis,"unknown");
+    assert.equal(Object.keys(panel.diagnosisReport().statistics["24h"]).length,0);
+    assert.match(panel.diagnosisOverview(),/Unvollständige Messdaten/);
+});

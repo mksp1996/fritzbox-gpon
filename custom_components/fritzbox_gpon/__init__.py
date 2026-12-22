@@ -14,6 +14,7 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from .const import DOMAIN, PLATFORMS
 from .coordinator import GponCoordinator
 from .quality_coordinator import QualityCoordinator
+from .diagnosis_coordinator import DiagnosisCoordinator
 from .panel_device import select_panel_device_id
 
 _LOGGER = logging.getLogger(__name__)
@@ -83,7 +84,7 @@ async def _async_register_panel(hass: HomeAssistant, entry) -> None:
         frontend_url_path=PANEL_URL,
         sidebar_title=PANEL_TITLE,
         sidebar_icon=PANEL_ICON,
-        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.77",
+        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.78",
         config={
             "entities": entities,
             "device_id": device_id,
@@ -105,6 +106,9 @@ async def async_setup_entry(hass: HomeAssistant, entry) -> bool:
     await coordinator.async_config_entry_first_refresh()
     coordinator.quality = QualityCoordinator(hass, entry)
     await coordinator.quality.async_refresh()
+    coordinator.diagnosis = DiagnosisCoordinator(hass, entry, coordinator)
+    entry.async_on_unload(coordinator.diagnosis.stop_listeners)
+    await coordinator.diagnosis.async_start()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await _async_register_panel(hass, entry)
@@ -119,6 +123,7 @@ async def _async_reload_options(hass, entry):
 async def async_unload_entry(hass: HomeAssistant, entry) -> bool:
     ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if ok:
+        await hass.data[DOMAIN][entry.entry_id].diagnosis.async_stop()
         hass.data[DOMAIN].pop(entry.entry_id, None)
         frontend.async_remove_panel(hass, PANEL_URL, warn_if_unknown=False)
         hass.data[DOMAIN].pop("_panel_registered", None)

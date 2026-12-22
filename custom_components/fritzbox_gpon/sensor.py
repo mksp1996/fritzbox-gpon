@@ -4,6 +4,7 @@ from homeassistant.const import UnitOfDataRate, UnitOfInformation, UnitOfTime
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN
+from .diagnosis import WINDOWS, QUALITY_FIELDS
 
 # Keep recorder attributes bounded. Home Assistant stores state attributes with
 # every state change, so large diagnostic payloads must not be copied to entities.
@@ -119,13 +120,27 @@ SENSORS = {
 }
 
 
+DIAGNOSIS_METRICS = {
+    "reachability": ("Prüfziel Erreichbarkeit", "%"),
+    "packet_loss": ("ICMP Paketverlust", "%"),
+    "ping_avg": ("ICMP Ping Durchschnitt", "ms"),
+    "jitter_avg": ("ICMP Jitter Durchschnitt", "ms"),
+    "interruptions": ("ICMP Phasen ohne Antwort", None),
+    "no_reply_seconds": ("ICMP beobachtete Zeit ohne Antwort", "s"),
+}
+SENSORS["diagnosis_status"] = ("Verbindungsdiagnose", "mdi:stethoscope", None, None)
+for window in WINDOWS:
+    for field in QUALITY_FIELDS:
+        label, unit = DIAGNOSIS_METRICS[field]
+        SENSORS[f"diagnosis_{window}_{field}"] = (f"{label} {window}", "mdi:chart-line", "measurement", unit)
+
 QUALITY_KEYS = {"internet_ping", "internet_ping_avg", "internet_ping_min", "internet_ping_max",
                 "internet_jitter", "internet_packet_loss", "internet_quality_status"}
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([GponSensor(coordinator.quality if key in QUALITY_KEYS else coordinator, entry, key, meta)
+    async_add_entities([GponSensor(coordinator.diagnosis if key.startswith("diagnosis_") else coordinator.quality if key in QUALITY_KEYS else coordinator, entry, key, meta)
                         for key, meta in SENSORS.items()])
 
 
@@ -194,6 +209,9 @@ class GponSensor(CoordinatorEntity, SensorEntity):
         attrs = {
             "tr064_field": item.get("source") if isinstance(item, dict) else None,
         }
+
+        if self.key.startswith("diagnosis_") and isinstance(item, dict):
+            attrs.update({name: item[name] for name in ("code", "fiber", "optical", "icmp", "events", "rounds", "window") if name in item})
 
         if self.key in QUALITY_KEYS and isinstance(item, dict):
             attrs.update({name: item[name] for name in (

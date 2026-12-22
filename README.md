@@ -1,3 +1,10 @@
+## 0.1.78
+- Neuer Cockpit-Reiter „Diagnose“ mit Verbindungsdiagnose, ICMP-Qualitätswarnungen, Qualitätsstatistik, Statusereignissen und lokalem bereinigtem JSON-Export.
+- Eine zusätzliche Verbindungsdiagnose und drei Problem-Binärsensoren für erhöhten durchschnittlichen Ping (ab 50 ms), Jitter (ab 15 ms) und Paketverlust (> 0 %). Die Diagnose unterscheidet FRITZ!Box-Glasfaserstatus, optische Grenzwerte und ICMP-Proben. Ein nicht erreichbares Prüfziel beweist keinen Internetausfall; fehlende Werte führen nicht zur Entwarnung.
+- 18 zusätzliche Statistiksensoren für 24 Stunden, 7 Tage und 30 Tage: Anteil erreichbarer Messrunden, durchschnittlicher Paketverlust, Ping und Jitter, beobachtete Phasen ohne Antwort und geschätzte Zeit zwischen aufeinanderfolgenden Proben ohne Antwort. Stundenbasierte Zeitfenster können um bis zu eine Stunde abweichen; keine rückwirkenden Daten, keine Hochrechnung auf unbeobachtete Zeiten. Lücken von mehr als 150 Sekunden, Fehler und Neustarts werden nicht als durchgehender Ausfall gezählt. Historie wird beim Wechsel des ICMP-Prüfziels neu begonnen.
+- Speichert kompakte Stundenaggregate (maximal 721 Stunden) und bis zu 20 Statusänderungen je Integration lokal in Home Assistant; Anzeige/Export der letzten 12. Der Export enthält ausschließlich ausgewählte Statuswerte, numerische Messstatistik und Ereigniszeitpunkte, keine IP-Adressen, IDs, Zugangsdaten oder Router-Rohprotokolle.
+- Keine zusätzlichen FRITZ!Box- oder ICMP-Abfragen. Bestehende Sensoren und Tabs unverändert; Panel-Cache aktualisiert.
+
 ## 0.1.77
 - Korrigiert den Button „Sensoren“: öffnet jetzt die native Home-Assistant-Gerätedetailseite der FRITZ!Box GPON mit Geräteinformationen, aktuellen Sensorwerten und Aktivität statt der gefilterten Entitätenliste.
 - Geräte-ID aus der Home-Assistant-Geräteregistrierung anhand der GPON-Gerätekennung ermittelt. Fehlende oder mehrdeutige Zuordnung blendet den Button aus. Panel-Cache aktualisiert; bestehende Sensoren und Navigation unverändert.
