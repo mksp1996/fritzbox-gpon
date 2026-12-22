@@ -1,3 +1,7 @@
+## 0.1.76
+- Neuer Button „Sensoren“ in der Kopfleiste des Cockpits: öffnet die native Home-Assistant-Entitätenliste, gefiltert nach der aktuell registrierten FRITZ!Box-GPON-Integration. Nur für Administratoren sichtbar, mit dynamischer Config-Entry-ID statt fest kodierter Entity-IDs.
+- Mobile Navigation bleibt bei Live-Aktualisierungen erhalten. Panel-Cache aktualisiert; keine Änderungen an Sensoren oder Datenquellen.
+
 ## 0.1.75
 - Ergänzt sieben Sensoren für aktuellen (letzte erfolgreiche Antwort), durchschnittlichen, minimalen und maximalen Ping, Jitter, Paketverlust und Qualitätsstatus sowie einen Erreichbarkeits-Binärsensor für das konfigurierte ICMP-Prüfziel. Werte gelten für die letzte Messrunde (5 Pakete); Jitter ist die mittlere absolute Laufzeitdifferenz aufeinanderfolgender erfolgreicher Antworten.
 - Unabhängige asynchrone ICMP-Abfrage alle 60 Sekunden von Home Assistant aus, standardmäßig an 1.1.1.1 (Cloudflare). In den Integrationsoptionen kann eine andere numerische IPv4-/IPv6-Unicast-Adresse gesetzt oder die Überwachung deaktiviert werden. Kein FRITZ!Box-Passwort, keine Support-Daten und kein Nutzdatenverkehr werden an das Prüfziel gesendet. ICMP benötigt lokale Socket-Unterstützung; bei fehlender Berechtigung oder nicht gesendeten Paketen bleiben die Werte nicht verfügbar.

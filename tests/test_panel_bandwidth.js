@@ -163,6 +163,8 @@ class ElementFixture {
     }
     addEventListener(type, cb) { (this.listeners[type] ??= []).push(cb); }
     setAttribute(name, value) { this.attributes[name] = value; }
+    getAttribute(name) { return this.attributes[name] ?? null; }
+    removeAttribute(name) { delete this.attributes[name]; }
     emit(type, target = this) {
         for (const cb of this.listeners[type] || []) cb({target});
     }
@@ -172,7 +174,7 @@ class ShadowFixture {
     set innerHTML(markup) {
         this.mounts++;
         this.elements = {};
-        for (const selector of [".shell", "nav", ".model", ".status", ".count", ".refresh", ".menu-toggle", "main.detail", ".metric-modal-slot"]) {
+        for (const selector of [".shell", "nav", ".model", ".status", ".count", ".refresh", ".entities-link", ".menu-toggle", "main.detail", ".metric-modal-slot"]) {
             const exists = selector.startsWith(".") || selector.includes(".")
                 ? markup.includes('class="' + selector.split(".").pop() + '"')
                 : markup.includes("<" + selector);
@@ -390,4 +392,28 @@ test("ICMP missing states are not an all-clear", () => {
     const html = panel.internetQualityPanel();
     assert.match(html, /Nicht verfügbar/);
     assert.doesNotMatch(html, /monitor-good">Gut|monitor-good">Ja/);
+});
+
+test("header opens native HA entities filtered to this config entry", () => {
+    const shadow = new ShadowFixture();
+    const {panel} = makePanel(shadow);
+    panel._hass.user = {is_admin: true};
+    panel.render();
+    const link = shadow.querySelector(".entities-link");
+    assert.equal(link.hidden, true);
+    assert.equal(link.getAttribute("href"), null);
+    panel.panel = {config: {...panel._panel.config, config_entry_id: "entry-123"}};
+    assert.equal(link.hidden, false);
+    assert.equal(link.getAttribute("href"), "/config/entities/dashboard?historyBack=1&config_entry=entry-123");
+    const nav = shadow.querySelector("nav");
+    nav.scrollLeft = 100;
+    panel.hass = {...panel._hass};
+    assert.equal(shadow.querySelector(".entities-link"), link);
+    assert.equal(nav.scrollLeft, 100);
+    panel.panel = {config: {...panel._panel.config, config_entry_id: "other&entry"}};
+    assert.equal(link.getAttribute("href"), "/config/entities/dashboard?historyBack=1&config_entry=other%26entry");
+    panel.hass = {...panel._hass, user:{is_admin: false}};
+    assert.equal(link.hidden, true);
+    assert.equal(link.getAttribute("href"), null);
+    assert.equal(shadow.mounts, 1);
 });
