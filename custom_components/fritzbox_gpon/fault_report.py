@@ -15,7 +15,8 @@ MAX_AGE = 86400
 
 def validate_script(value):
     value = value.strip()
-    if value and not re.fullmatch(r"script\.[a-z0-9_]+", value):
+    if value and (not re.fullmatch(r"script\.[a-z0-9_]+", value)
+                  or value in {"script.turn_on", "script.turn_off", "script.toggle", "script.reload"}):
         raise ValueError("Invalid script entity ID")
     return value
 

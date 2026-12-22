@@ -90,7 +90,7 @@ class FaultTests(unittest.TestCase):
 
     def test_script_validation(self):
         self.assertEqual(f.validate_script(" script.gpon_report "), "script.gpon_report")
-        for value in ("notify.email", "http://example.org", "script.foo,script.bar"):
+        for value in ("notify.email", "http://example.org", "script.foo,script.bar", "script.reload"):
             with self.assertRaises(ValueError):
                 f.validate_script(value)
 

@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Set up FRITZ!Box GPON",
+        "title": "Connect FRITZ!Box",
         "data": {
           "host": "Host",
           "port": "Port",
@@ -18,11 +18,11 @@
   "options": {
     "step": {
       "init": {
-        "title": "Options",
+        "title": "Settings",
         "data": {
           "scan_interval": "Polling interval (seconds)",
-          "internet_quality_enabled": "Enable ICMP monitoring",
-          "internet_quality_target": "ICMP target",
+          "internet_quality_enabled": "Monitor internet quality",
+          "internet_quality_target": "ICMP target (IPv4/IPv6 address)",
           "fault_report_auto": "Automatically send incident reports (opt-in)",
           "fault_report_script": "Notification script (script.name; blank = local only)",
           "fault_report_delay_minutes": "Minimum incident duration (minutes)",
@@ -31,7 +31,7 @@
       }
     },
     "error": {
-      "invalid_quality_target": "Invalid ICMP target",
+      "invalid_quality_target": "Enter a valid unicast IP address.",
       "invalid_fault_script": "Enter a script entity ID such as script.gpon_report",
       "fault_script_required": "A notification script is required for automatic sending"
     }
