@@ -394,7 +394,7 @@ test("ICMP missing states are not an all-clear", () => {
     assert.doesNotMatch(html, /monitor-good">Gut|monitor-good">Ja/);
 });
 
-test("header opens native HA entities filtered to this config entry", () => {
+test("header opens native HA device details for the registered GPON device", () => {
     const shadow = new ShadowFixture();
     const {panel} = makePanel(shadow);
     panel._hass.user = {is_admin: true};
@@ -402,16 +402,20 @@ test("header opens native HA entities filtered to this config entry", () => {
     const link = shadow.querySelector(".entities-link");
     assert.equal(link.hidden, true);
     assert.equal(link.getAttribute("href"), null);
-    panel.panel = {config: {...panel._panel.config, config_entry_id: "entry-123"}};
+    panel.panel = {config: {...panel._panel.config, device_id: "device-123"}};
     assert.equal(link.hidden, false);
-    assert.equal(link.getAttribute("href"), "/config/entities/dashboard?historyBack=1&config_entry=entry-123");
+    assert.equal(link.getAttribute("href"), "/config/devices/device/device-123");
     const nav = shadow.querySelector("nav");
     nav.scrollLeft = 100;
     panel.hass = {...panel._hass};
     assert.equal(shadow.querySelector(".entities-link"), link);
     assert.equal(nav.scrollLeft, 100);
-    panel.panel = {config: {...panel._panel.config, config_entry_id: "other&entry"}};
-    assert.equal(link.getAttribute("href"), "/config/entities/dashboard?historyBack=1&config_entry=other%26entry");
+    panel.panel = {config: {...panel._panel.config, device_id: "other/device"}};
+    assert.equal(link.getAttribute("href"), "/config/devices/device/other%2Fdevice");
+    panel.panel = {config: {...panel._panel.config, device_id: null}};
+    assert.equal(link.hidden, true);
+    assert.equal(link.getAttribute("href"), null);
+    panel.panel = {config: {...panel._panel.config, device_id: "device-123"}};
     panel.hass = {...panel._hass, user:{is_admin: false}};
     assert.equal(link.hidden, true);
     assert.equal(link.getAttribute("href"), null);

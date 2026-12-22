@@ -9,11 +9,12 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.components.lovelace.dashboard import DashboardsCollection
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from .const import DOMAIN, PLATFORMS
 from .coordinator import GponCoordinator
 from .quality_coordinator import QualityCoordinator
+from .panel_device import select_panel_device_id
 
 _LOGGER = logging.getLogger(__name__)
 LEGACY_DASHBOARD_URL = "fritzbox-gpon"
@@ -64,6 +65,8 @@ async def _async_register_panel(hass: HomeAssistant, entry) -> None:
     """Serve and register the standalone FRITZ!Box-style frontend."""
     panel_data = hass.data.setdefault(DOMAIN, {})
     entities = _get_panel_entities(hass, entry)
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    device_id = select_panel_device_id(devices, DOMAIN, entry.entry_id)
 
     if not panel_data.get("_panel_static_registered"):
         frontend_dir = Path(__file__).parent / "frontend"
@@ -80,10 +83,10 @@ async def _async_register_panel(hass: HomeAssistant, entry) -> None:
         frontend_url_path=PANEL_URL,
         sidebar_title=PANEL_TITLE,
         sidebar_icon=PANEL_ICON,
-        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.76",
+        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.77",
         config={
             "entities": entities,
-            "config_entry_id": entry.entry_id,
+            "device_id": device_id,
             "device_name": "FRITZ!Box Fiber",
         },
         require_admin=False,

@@ -1,3 +1,7 @@
+## 0.1.77
+- Korrigiert den Button „Sensoren“: öffnet jetzt die native Home-Assistant-Gerätedetailseite der FRITZ!Box GPON mit Geräteinformationen, aktuellen Sensorwerten und Aktivität statt der gefilterten Entitätenliste.
+- Geräte-ID aus der Home-Assistant-Geräteregistrierung anhand der GPON-Gerätekennung ermittelt. Fehlende oder mehrdeutige Zuordnung blendet den Button aus. Panel-Cache aktualisiert; bestehende Sensoren und Navigation unverändert.
+
 ## 0.1.76
 - Neuer Button „Sensoren“ in der Kopfleiste des Cockpits: öffnet die native Home-Assistant-Entitätenliste, gefiltert nach der aktuell registrierten FRITZ!Box-GPON-Integration. Nur für Administratoren sichtbar, mit dynamischer Config-Entry-ID statt fest kodierter Entity-IDs.
 - Mobile Navigation bleibt bei Live-Aktualisierungen erhalten. Panel-Cache aktualisiert; keine Änderungen an Sensoren oder Datenquellen.
