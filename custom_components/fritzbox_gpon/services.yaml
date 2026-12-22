@@ -1,0 +1,9 @@
+report_fault:
+  name: Create incident report
+  description: Creates a redacted local report and queues it for the configured script, if any. Admin only.
+  fields:
+    entry_id:
+      name: Integration entry ID
+      required: true
+      selector:
+        text:

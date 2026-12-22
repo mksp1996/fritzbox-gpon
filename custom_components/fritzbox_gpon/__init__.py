@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import voluptuous as vol
 from pathlib import Path
 
 from homeassistant.components import frontend, panel_custom
@@ -10,6 +11,7 @@ from homeassistant.components.lovelace.dashboard import DashboardsCollection
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers.service import async_register_admin_service
 
 from .const import DOMAIN, PLATFORMS
 from .coordinator import GponCoordinator
@@ -26,6 +28,14 @@ PANEL_STATIC_URL = "/fritzbox_gpon_panel"
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    async def manual_report(call):
+        router = hass.data.get(DOMAIN, {}).get(call.data["entry_id"])
+        if router is None or not hasattr(router, "diagnosis"):
+            raise HomeAssistantError("FRITZ!Box GPON nicht verfügbar")
+        await router.diagnosis.faults.async_manual(router.diagnosis.data or {})
+
+    async_register_admin_service(hass, DOMAIN, "report_fault", manual_report,
+                                 schema=vol.Schema({vol.Required("entry_id"): str}))
     return True
 
 
@@ -84,10 +94,11 @@ async def _async_register_panel(hass: HomeAssistant, entry) -> None:
         frontend_url_path=PANEL_URL,
         sidebar_title=PANEL_TITLE,
         sidebar_icon=PANEL_ICON,
-        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.78",
+        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.79",
         config={
             "entities": entities,
             "device_id": device_id,
+            "entry_id": entry.entry_id,
             "device_name": "FRITZ!Box Fiber",
         },
         require_admin=False,

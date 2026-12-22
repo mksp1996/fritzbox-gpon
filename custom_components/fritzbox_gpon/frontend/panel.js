@@ -331,10 +331,37 @@ historyStorageKey(key){
   }).slice(-12).map(e=>({time:e.time,kind:e.kind,before:e.before,after:e.after}));
   return {version:1,diagnosis:code,evidence,statistics,events};
  }
- downloadDiagnosis(){
-  const url=URL.createObjectURL(new Blob([JSON.stringify(this.diagnosisReport(),null,2)],{type:"application/json"}));
-  const link=document.createElement("a");link.href=url;link.download="fritzbox-gpon-diagnose.json";
+ downloadDiagnosis(report=this.diagnosisReport(),filename="fritzbox-gpon-diagnose.json"){
+  const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:"application/json"}));
+  const link=document.createElement("a");link.href=url;link.download=filename;
   document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }
+ faultReportPanel(){
+  const entity=this.entity("diagnosis_status"),a=entity?.attributes?.fault_report;
+  if(!a||["unknown","unavailable"].includes(entity.state))return '<p class="monitor-note">Störungsmeldung nicht verfügbar.</p>';
+  const labels={none:"Noch keine Meldung",local:"Lokal erstellt",queued:"Versand ausstehend",retry:"Übergabe fehlgeschlagen – erneuter Versuch",handed_off:"An Meldeskript übergeben",queue_full:"Warteschlange voll – Bericht lokal erstellt",discarded:"Abgelaufene oder deaktivierte Meldung verworfen"};
+  const time=v=>typeof v==="number"&&Number.isFinite(v)&&v>0?new Date(v*1000).toLocaleString("de-DE"):"—";
+  const canReport=this._hass?.user?.is_admin===true&&typeof this._panel?.config?.entry_id==="string";
+  return '<div class="row"><span>Automatischer Versand</span><b>'+(a.auto===true?"Aktiv":"Deaktiviert")+'</b></div>'+
+   '<div class="row"><span>Meldeskript eingerichtet</span><b>'+(a.configured===true?"Ja":"Nein")+'</b></div>'+
+   '<div class="row"><span>Auslösedauer</span><b>'+this.esc(typeof a.delay_minutes==="number"?a.delay_minutes+" min":"—")+'</b></div>'+
+   '<div class="row"><span>Warteschlange</span><b>'+this.esc(Number.isInteger(a.pending)?a.pending:"—")+'</b></div>'+
+   '<div class="row"><span>Status</span><b>'+this.esc(Object.prototype.hasOwnProperty.call(labels,a.status)?labels[a.status]:"—")+'</b></div>'+
+   '<div class="row"><span>Letzter Bericht</span><b>'+this.esc(time(a.last_report_at))+'</b></div>'+
+   '<div class="row"><span>Letzte Skript-Übergabe</span><b>'+this.esc(time(a.last_handoff_at))+'</b></div>'+
+   (canReport?'<button type="button" class="diagnosis-download fault-report" '+(this._reportBusy?'disabled':'')+'>'+(a.configured===true?"Störung melden":"Störungsbericht lokal erstellen")+'</button>':'')+
+   (a.last_report&&typeof a.last_report==="object"?'<button type="button" class="diagnosis-download fault-download">Letzten Störungsbericht herunterladen</button>':'')+
+   (this._reportFeedback?'<p role="status" class="monitor-note">'+this.esc(this._reportFeedback)+'</p>':'')+
+   '<p class="monitor-note">Versand nur über ein in den Integrationsoptionen eingerichtetes Home-Assistant-Skript. Übergabe bestätigt keine Zustellung beim Netzbetreiber. Bei Fehlern wird bis zu 24 Stunden erneut versucht.</p>';
+ }
+ async reportFault(){
+  if(this._reportBusy||this._hass?.user?.is_admin!==true||!this._panel?.config?.entry_id)return;
+  this._reportBusy=true;this._reportFeedback="";this.render();
+  try{
+   await this._hass.callService("fritzbox_gpon","report_fault",{entry_id:this._panel.config.entry_id});
+   this._reportFeedback="Störungsbericht erstellt. Versandstatus siehe oben.";
+  }catch(e){this._reportFeedback="Meldung nicht erstellt. Bitte später erneut versuchen.";}
+  finally{this._reportBusy=false;this.render();}
  }
  diagnosisOverview(){
   const report=this.diagnosisReport(),[label,style]=DIAGNOSIS_STATES[report.diagnosis];
@@ -356,6 +383,7 @@ historyStorageKey(key){
    this.section("Qualitätswarnungen","alert",warnings)+
    this.section("ICMP-Statistik","chart",'<div class="diagnosis-grid">'+cards+'</div><p class="monitor-note">Nur erfasste Messrunden, stündlich gruppiert (Zeitfenster können bis zu eine Stunde abweichen). Zeit ohne Antwort ist die geschätzte Spanne zwischen aufeinanderfolgenden Proben ohne Antwort; Messlücken werden nicht gezählt. Keine garantierte Internet-Verfügbarkeit.</p>')+
    this.section("Diagnose-Ereignisse","network",events||'<p class="monitor-note">Noch keine Statusänderungen erfasst.</p>')+
+   this.section("Störungsmeldung","alert",this.faultReportPanel())+
    this.section("Diagnose-Export","download",'<button type="button" class="diagnosis-download">Bereinigte Diagnose herunterladen</button><p class="monitor-note">JSON mit Status, Messstatistik und Statuswechseln. Keine IP-Adressen, Zugangsdaten, Geräte-IDs oder Rohprotokolle.</p>')+'</div>';
  }
  detail(tab){const groups={optics:["rx_power","tx_power","rx_power_min","rx_power_max","tx_power_min","tx_power_max","sfp_temperature","sfp_voltage","sfp_tx_bias_current","sfp_connector","sfp_connection_status"],gpon:["fiber_mode","fiber_internet_status","fiber_line_state","fiber_connection_uptime","modem_software_version","best_train_state","module_manufacturer","module_type","module_serial_number","gpon_serial","onu_id","pon_id","ploam_status","equalization_delay","uni_type","tx_wavelength","rx_wavelength","gem_port_count","gem_ports_upstream","gem_ports_downstream","fec_upstream","fec_downstream","pon_encryption_upstream","pon_encryption_downstream","minutes_in_showtime"],stats:["traffic_download_bps","traffic_upload_bps","bytes_received","bytes_sent","packets_received","packets_sent","packet_errors_received","packet_errors_sent","packets_multicast","omci_packets_upstream","omci_packets_downstream","multicast_packets_upstream","multicast_packets_downstream","unicast_packets_upstream","unicast_packets_downstream","resyncs"]};const title={optics:"Optische Signalwerte",gpon:"GPON / SFP Informationen",stats:"Statistik"}[tab];return (tab==="optics"?this.section("Optische Signalüberwachung","activity",this.opticalDiagnosticsPanel()):"")+this.section(title,tab==="optics"?"activity":tab==="gpon"?"cpu":"chart",(groups[tab]||[]).map(k=>this.row(k)).join("")||'<p class="empty">Keine passenden Sensoren verfügbar.</p>')+(tab==="stats"?this.section("Erweiterte Statistiken · letzte 24 Stunden","chart",this.metricStatistics())+this.section("Intelligente Überwachung","activity",this.monitoringPanel()):"");}
@@ -406,7 +434,12 @@ historyStorageKey(key){
   this.shadowRoot.querySelector("main.detail").innerHTML=body;
   this._renderedBody=body;
   this.shadowRoot.querySelectorAll("[data-metric]").forEach(b=>b.addEventListener("click",()=>{this.activeMetric=b.dataset.metric;this.metricRange="1h";this.render();}));
-  this.shadowRoot.querySelector(".diagnosis-download")?.addEventListener("click",()=>this.downloadDiagnosis());
+  this.shadowRoot.querySelector(".diagnosis-download:not(.fault-report):not(.fault-download)")?.addEventListener("click",()=>this.downloadDiagnosis());
+  this.shadowRoot.querySelector(".fault-report")?.addEventListener("click",()=>this.reportFault());
+  this.shadowRoot.querySelector(".fault-download")?.addEventListener("click",()=>{
+   const report=this.entity("diagnosis_status")?.attributes?.fault_report?.last_report;
+   if(report)this.downloadDiagnosis(report,"fritzbox-gpon-stoerungsbericht.json");
+  });
   this.shadowRoot.querySelector("#chart-range")?.addEventListener("change",e=>{this.chartRange=e.target.value;this.render();});
  }
  const modal=this.metricModal();

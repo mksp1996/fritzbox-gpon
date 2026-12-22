@@ -462,3 +462,25 @@ test("diagnosis missing input never shows good or fabricated statistics", () => 
     assert.equal(Object.keys(panel.diagnosisReport().statistics["24h"]).length,0);
     assert.match(panel.diagnosisOverview(),/Unvollständige Messdaten/);
 });
+
+test("incident reporting is admin-only and never implies provider delivery", async () => {
+    const {panel} = makePanel();
+    panel._panel.config.entities.diagnosis_status = "sensor.diagnosis_status";
+    panel._panel.config.entry_id = "entry-123";
+    panel._hass.states["sensor.diagnosis_status"] = {state:"Kritisch", attributes:{
+        fault_report:{auto:false,configured:false,delay_minutes:5,pending:0,status:"local"}
+    }};
+    panel._hass.user = {is_admin:false};
+    assert.doesNotMatch(panel.faultReportPanel(), /class="diagnosis-download fault-report"/);
+    panel._hass.user.is_admin = true;
+    assert.match(panel.faultReportPanel(), /Störungsbericht lokal erstellen/);
+    const calls = [];
+    panel._hass.callService = async (...args) => calls.push(args);
+    panel.render = () => {};
+    await panel.reportFault();
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0], "fritzbox_gpon");
+    assert.equal(calls[0][1], "report_fault");
+    assert.equal(calls[0][2].entry_id, "entry-123");
+    assert.match(panel.faultReportPanel(), /keine Zustellung beim Netzbetreiber/);
+});

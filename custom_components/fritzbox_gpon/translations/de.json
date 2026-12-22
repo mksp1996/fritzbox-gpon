@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "FRITZ!Box verbinden",
+        "title": "FRITZ!Box GPON einrichten",
         "data": {
           "host": "Host",
           "port": "Port",
@@ -10,6 +10,9 @@
           "password": "Passwort"
         }
       }
+    },
+    "abort": {
+      "already_configured": "Bereits eingerichtet"
     }
   },
   "options": {
@@ -18,13 +21,19 @@
         "title": "Einstellungen",
         "data": {
           "scan_interval": "Abfrageintervall (Sekunden)",
-          "internet_quality_enabled": "Internetqualität überwachen",
-          "internet_quality_target": "ICMP-Prüfziel (IPv4/IPv6-Adresse)"
+          "internet_quality_enabled": "ICMP-Prüfung aktivieren",
+          "internet_quality_target": "ICMP-Prüfziel",
+          "fault_report_auto": "Automatischer Versand von Störungsberichten (freiwillig)",
+          "fault_report_script": "Meldeskript (script.name; leer = nur lokal)",
+          "fault_report_delay_minutes": "Mindestdauer der Störung (Minuten)",
+          "fault_report_include_warnings": "Auch bei Warnungen melden"
         }
       }
     },
     "error": {
-      "invalid_quality_target": "Bitte eine gültige Unicast-IP-Adresse eingeben."
+      "invalid_quality_target": "Ungültiges ICMP-Prüfziel",
+      "invalid_fault_script": "Bitte eine Skript-Entitäts-ID wie script.gpon_meldung angeben",
+      "fault_script_required": "Für automatischen Versand ist ein Meldeskript erforderlich"
     }
   }
 }

@@ -1,3 +1,33 @@
+## 0.1.79
+- Diagnose-Reiter um Störungsmeldung erweitert: automatische lokale Berichte nach wiederholt beobachteter Störung, manuelle Meldung (nur Administratoren), Status, Warteschlange und Download des letzten Berichts.
+- Standardmäßig lokale Berichte nach mindestens 5 Minuten bestätigter kritischer Diagnose. Dauer und optionale Warnungsstufen in den Integrationsoptionen konfigurierbar; keine automatische Meldung allein durch fehlende Messwerte. ICMP ohne Antwort ist kein Beweis für einen Internetausfall. Die Bestätigung benötigt wiederholte Beobachtungen der relevanten Datenquelle, nicht allein einen Zeitablauf.
+- Freiwilliger automatischer Versand über ein explizit konfiguriertes Home-Assistant-Skript; standardmäßig deaktiviert und kein vorgegebener Empfänger. Manuelles Melden bei konfiguriertem Skript übergibt ebenfalls einen Bericht, andernfalls bleibt er lokal. Das Skript erhält die Variablen `message` (JSON-Bericht) und `report_id` (zufällige Bericht-ID zur Deduplizierung).
+- Berichte enthalten Status, verfügbare aktuelle optische Messwerte und ICMP-Werte, Messstatistik und beobachtete Ereignisse; keine IP-Adressen, Router-/Kundenkennungen, Zugangsdaten oder Rohprotokolle. Lokales HA-Ereignis `fritzbox_gpon_fault_report` mit `report` bei Erstellung, auch ohne Versand.
+- Pro bestätigter Störungsphase ein automatischer Bericht bis zur beobachteten Erholung der betreffenden Datenquelle. Manuelle Meldungen höchstens alle 5 Minuten. Bis zu 10 zu versendende Berichte werden lokal gespeichert; Wiederholungsversuche frühestens nach 5 Minuten, höchstens 24 Stunden ab Erstellung bei laufender Integration. Voller Speicher: neuer Bericht bleibt lokal; abgelaufene, nach Deaktivierung nicht mehr autorisierte oder auf ein anderes Skript konfigurierte ausstehende Meldungen werden verworfen. Bei Neustart wird eine nicht bestätigte Störung neu beobachtet.
+- Eine erfolgreiche Skript-Ausführung ist keine Empfangsbestätigung des Anbieters; Fehler müssen im Skript weitergegeben werden, damit erneut versucht wird. Bei unklarer Zustellung/Neustart sind Duplikate trotz interner Deduplizierung möglich. Keine zusätzlichen FRITZ!Box-/ICMP-Abfragen; Panel-Cache aktualisiert.
+
+### Störungsversand einrichten (optional)
+1. Beim Internetanbieter einen zulässigen Empfangsweg für Störungsberichte klären. Die Integration besitzt keine Telekom-Ticketschnittstelle und sendet nichts an eine fest hinterlegte Adresse.
+2. In Home Assistant ein eigenes Skript erstellen, das die Variable `message` mit dem gewünschten, bereinigten Bericht an den eingerichteten Empfänger übermittelt. Zum Beispiel für eine bereits vorhandene Notify-Entität (Platzhalter durch die eigene Entität ersetzen):
+   ```yaml
+   alias: GPON Störungsmeldung
+   mode: queued
+   fields:
+     message:
+       name: Diagnosebericht
+       required: true
+     report_id:
+       name: Bericht-ID
+   sequence:
+     - action: notify.send_message
+       target:
+         entity_id: notify.eigener_empfaenger
+       data:
+         message: "{{ message }}"
+   ```
+3. In den GPON-Integrationsoptionen die tatsächliche Skript-ID (z. B. `script.gpon_storungsmeldung`) angeben. Automatischen Versand erst nach erfolgreichem manuellen Test und Prüfung des Empfängers aktivieren. Mit leerer Skript-ID wird nichts extern versandt. Für andere Benachrichtigungssysteme oder Webhooks kann das eigene Skript entsprechend angepasst werden.
+4. Bei vollständigem Internetausfall kann auch der Versand scheitern. Die Integration versucht eine erneute Übergabe nach der Wartezeit, sofern das Skript einen Fehler meldet. Bei Bedarf kann ein separat angebundener Versandweg genutzt werden.
+
 ## 0.1.78
 - Neuer Cockpit-Reiter „Diagnose“ mit Verbindungsdiagnose, ICMP-Qualitätswarnungen, Qualitätsstatistik, Statusereignissen und lokalem bereinigtem JSON-Export.
 - Eine zusätzliche Verbindungsdiagnose und drei Problem-Binärsensoren für erhöhten durchschnittlichen Ping (ab 50 ms), Jitter (ab 15 ms) und Paketverlust (> 0 %). Die Diagnose unterscheidet FRITZ!Box-Glasfaserstatus, optische Grenzwerte und ICMP-Proben. Ein nicht erreichbares Prüfziel beweist keinen Internetausfall; fehlende Werte führen nicht zur Entwarnung.

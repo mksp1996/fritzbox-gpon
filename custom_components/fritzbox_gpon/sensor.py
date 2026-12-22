@@ -211,7 +211,7 @@ class GponSensor(CoordinatorEntity, SensorEntity):
         }
 
         if self.key.startswith("diagnosis_") and isinstance(item, dict):
-            attrs.update({name: item[name] for name in ("code", "fiber", "optical", "icmp", "events", "rounds", "window") if name in item})
+            attrs.update({name: item[name] for name in ("code", "fiber", "optical", "icmp", "events", "rounds", "window", "fault_report") if name in item})
 
         if self.key in QUALITY_KEYS and isinstance(item, dict):
             attrs.update({name: item[name] for name in (

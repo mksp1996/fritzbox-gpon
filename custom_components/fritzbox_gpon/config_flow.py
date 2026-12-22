@@ -3,8 +3,11 @@ from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.core import callback
 from .const import (DOMAIN, DEFAULT_PORT, CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL,
-                    CONF_QUALITY_ENABLED, CONF_QUALITY_TARGET, DEFAULT_QUALITY_TARGET)
+                    CONF_QUALITY_ENABLED, CONF_QUALITY_TARGET, DEFAULT_QUALITY_TARGET,
+                    CONF_FAULT_AUTO, CONF_FAULT_SCRIPT, CONF_FAULT_DELAY,
+                    CONF_FAULT_WARNINGS, DEFAULT_FAULT_DELAY)
 from .internet_quality import validate_target
+from .fault_report import validate_script
 
 class FritzboxGponConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
@@ -33,14 +36,25 @@ class FritzboxGponOptionsFlow(config_entries.OptionsFlow):
                     user_input.get(CONF_QUALITY_TARGET, DEFAULT_QUALITY_TARGET))}
             except ValueError:
                 errors[CONF_QUALITY_TARGET] = "invalid_quality_target"
-            else:
+            try:
+                user_input[CONF_FAULT_SCRIPT] = validate_script(user_input.get(CONF_FAULT_SCRIPT, ""))
+            except ValueError:
+                errors[CONF_FAULT_SCRIPT] = "invalid_fault_script"
+            if user_input.get(CONF_FAULT_AUTO) and not user_input.get(CONF_FAULT_SCRIPT):
+                errors[CONF_FAULT_SCRIPT] = "fault_script_required"
+            if not errors:
                 return self.async_create_entry(title="", data=user_input)
         schema = vol.Schema({
             vol.Optional(CONF_SCAN_INTERVAL, default=self.config_entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)):
                 vol.All(vol.Coerce(int), vol.Range(min=30, max=3600)),
             vol.Optional(CONF_QUALITY_ENABLED, default=self.config_entry.options.get(CONF_QUALITY_ENABLED, True)): bool,
             vol.Optional(CONF_QUALITY_TARGET, default=self.config_entry.options.get(CONF_QUALITY_TARGET, DEFAULT_QUALITY_TARGET)):
-                str
+                str,
+            vol.Optional(CONF_FAULT_AUTO, default=self.config_entry.options.get(CONF_FAULT_AUTO, False)): bool,
+            vol.Optional(CONF_FAULT_SCRIPT, default=self.config_entry.options.get(CONF_FAULT_SCRIPT, "")): str,
+            vol.Optional(CONF_FAULT_DELAY, default=self.config_entry.options.get(CONF_FAULT_DELAY, DEFAULT_FAULT_DELAY)):
+                vol.All(vol.Coerce(int), vol.Range(min=1, max=60)),
+            vol.Optional(CONF_FAULT_WARNINGS, default=self.config_entry.options.get(CONF_FAULT_WARNINGS, False)): bool,
         })
         return self.async_show_form(step_id="init", errors=errors,
             data_schema=self.add_suggested_values_to_schema(schema, user_input or {}))
