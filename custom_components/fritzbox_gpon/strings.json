@@ -32,7 +32,9 @@
           "speedtest_server_mode": "Speedtest server (auto = automatic)",
           "speedtest_custom1": "Custom server 1 (HTTPS origin, /down and /up; blank = off)",
           "speedtest_custom2": "Custom server 2 (HTTPS origin, /down and /up; blank = off)",
-          "speedtest_custom3": "Custom server 3 (HTTPS origin, /down and /up; blank = off)"
+          "speedtest_custom3": "Custom server 3 (HTTPS origin, /down and /up; blank = off)",
+          "health_warning_threshold": "Health index warning below (points)",
+          "health_critical_threshold": "Health index critical below (points)"
         }
       }
     },
@@ -41,7 +43,8 @@
       "invalid_fault_script": "Enter a script entity ID such as script.gpon_report",
       "fault_script_required": "A notification script is required for automatic sending",
       "invalid_speedtest_server": "Enter a valid HTTPS origin without credentials, path or query.",
-      "missing_speedtest_server": "The selected server must be configured."
+      "missing_speedtest_server": "The selected server must be configured.",
+      "invalid_health_thresholds": "Critical threshold must be lower than warning threshold."
     }
   }
 }

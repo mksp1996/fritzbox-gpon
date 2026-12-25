@@ -540,3 +540,22 @@ test("speedtest server choices show configured options and manual override is se
     panel._hass.callService=async(_domain,_service,data)=>assert.equal(data.server_mode,"custom1");
     await panel.runSpeedtest();
 });
+
+test("health index renders partial coverage, missing values and reasons without fake numbers", () => {
+    const {panel}=makePanel();
+    panel._panel.config.entities.health_index="sensor.health_index";
+    panel._panel.config.entities.health_status="sensor.health_status";
+    assert.match(panel.healthPanel(), /Nicht verfügbar/);
+    assert.doesNotMatch(panel.healthPanel(), /100 \/ 100/);
+    panel._hass.states["sensor.health_index"]={state:"89",attributes:{coverage:55,category:"Gut",components:{optical:{score:100,weight:30,reason:"Pegel gültig"},stability:{score:75,weight:25,reason:"<Test>"}}}};
+    panel._hass.states["sensor.health_status"]={state:"Unvollständig",attributes:{}};
+    const html=panel.healthPanel();
+    assert.match(html,/Teilbewertung: Gut/);
+    assert.match(html,/Datenabdeckung: 55 %/);
+    assert.match(html,/&lt;Test&gt;/);
+    assert.doesNotMatch(html,/<Test>/);
+    assert.match(panel.overview(), /Glasfaser-Gesundheit/);
+    assert.match(panel.diagnosisOverview(), /Glasfaser-Gesundheit/);
+    panel._hass.states["sensor.health_index"].state="unknown";
+    assert.doesNotMatch(panel.healthPanel(), /89<small>/);
+});

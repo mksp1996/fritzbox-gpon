@@ -12,6 +12,9 @@ MAX_HISTORY_ATTRIBUTES = 200
 MAX_CONNECTION_EVENTS_ATTRIBUTES = 8
 
 SENSORS = {
+    "health_index": ("Glasfaser-Gesundheitsindex", "mdi:heart-pulse", "measurement", None),
+    "health_coverage": ("Glasfaser-Gesundheitsindex Datenabdeckung", "mdi:percent", "measurement", "%"),
+    "health_status": ("Glasfaser-Gesundheitsstatus", "mdi:traffic-light", None, None),
     "speedtest_download": ("Speedtest Download", "mdi:download", "measurement", "Mbit/s"),
     "speedtest_upload": ("Speedtest Upload", "mdi:upload", "measurement", "Mbit/s"),
     "speedtest_latency": ("Speedtest HTTP-Latenz", "mdi:timer-outline", "measurement", "ms"),
@@ -149,7 +152,7 @@ QUALITY_KEYS = {"internet_ping", "internet_ping_avg", "internet_ping_min", "inte
 
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([GponSensor(coordinator.speedtest if key.startswith("speedtest_") else coordinator.diagnosis if key.startswith("diagnosis_") else coordinator.quality if key in QUALITY_KEYS else coordinator, entry, key, meta)
+    async_add_entities([GponSensor(coordinator.health if key.startswith("health_") else coordinator.speedtest if key.startswith("speedtest_") else coordinator.diagnosis if key.startswith("diagnosis_") else coordinator.quality if key in QUALITY_KEYS else coordinator, entry, key, meta)
                         for key, meta in SENSORS.items()])
 
 
@@ -218,6 +221,9 @@ class GponSensor(CoordinatorEntity, SensorEntity):
         attrs = {
             "tr064_field": item.get("source") if isinstance(item, dict) else None,
         }
+
+        if self.key == "health_index" and isinstance(item, dict):
+            attrs.update({name: item[name] for name in ("category", "coverage", "components", "warning_threshold", "critical_threshold", "history") if name in item})
 
         if self.key == "speedtest_status" and isinstance(item, dict):
             attrs.update({name: item[name] for name in ("auto", "interval_hours", "history", "server_mode", "server_choices") if name in item})

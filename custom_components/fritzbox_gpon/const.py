@@ -21,3 +21,6 @@ DEFAULT_FAULT_DELAY = 5
 CONF_SPEEDTEST_AUTO = "speedtest_auto"
 CONF_SPEEDTEST_INTERVAL = "speedtest_interval_hours"
 CONF_SPEEDTEST_SERVER = "speedtest_server_mode"
+
+CONF_HEALTH_WARNING = "health_warning_threshold"
+CONF_HEALTH_CRITICAL = "health_critical_threshold"

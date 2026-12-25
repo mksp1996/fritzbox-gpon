@@ -1,3 +1,14 @@
+## 0.1.83 – Glasfaser-Gesundheitsindex
+
+- Neuer Gesundheitsindex von 0 bis 100 Punkten auf der Übersichts- und Diagnoseseite; fünf Einzelbewertungen mit Begründungen und Empfehlungen, Datenabdeckung sowie Status. Drei neue Sensoren: Gesundheitsindex, Datenabdeckung und Gesundheitsstatus.
+- Gewichtung: optische Signalqualität 30 %, beobachtete Verbindungsstabilität 25 %, Paketfehler 15 %, ICMP-Latenz/-Paketverlust 20 %, Speedtest 10 %. Die Integration definiert diese Heuristik selbst, kein offizieller GPON-Standard und kein Nachweis eines Providerfehlers.
+- Optik verwendet ausschließlich vorhandene validierte RX-/TX-Diagnosen (normal 100, Warnung 60, kritisch 0). Stabilität bewertet den expliziten Status und zieht für erkannte Neusynchronisierungen in den letzten 24 Stunden jeweils 20 Punkte ab; keine Hochrechnung auf unbeobachtete Zeiten. Paketfehler: Differenz zweier aufeinanderfolgender gültiger Zählerstände mit Verkehr, Fehler/(Pakete+Fehler) als Näherungswert; 20 Punkte Abzug je Prozentpunkt, begrenzt auf 0–100. Keine Wertung bei Zählerrückgang, erkanntem Reset, Messlücke oder fehlendem Verkehr.
+- ICMP nur bei aktueller Probe (maximal 180 Sekunden alt), bewertet Verlust, Ping und Jitter; fehlende Antwort des Prüfziels ist kein Beweis für einen Internetausfall. Speedtest nur nach erfolgreicher Messung mit beiden Referenzwerten in den letzten 24 Stunden; Mittel der auf 100 % begrenzten Download-/Upload-Anteile.
+- Fehlende oder veraltete Messbereiche werden aus der gewichteten Bewertung ausgeschlossen; die Datenabdeckung entspricht der Summe der ausgewerteten Gewichte. Unter 50 % keine Gesamtbewertung, außer bei bekanntem kritischem optischem Zustand bzw. explizit inaktiver Glasfaser. Eine optische Grenzwertverletzung begrenzt den Index auf 24 Punkte, inaktive Glasfaser auf 0. Teilbewertung wird separat kenntlich gemacht.
+- Bewertungsskala: 90–100 sehr gut, 75–89 gut, 50–74 verbesserungswürdig, 25–49 schlecht, 0–24 kritisch. Konfigurierbare Warnschwelle (Standard unter 75) und kritische Schwelle (Standard unter 50) beeinflussen den Statussensor, nicht die Berechnung. Keine automatische Störungsmeldung anhand dieses Index.
+- Lokal gespeicherter Verlauf mit höchstens 144 10-Minuten-Messpunkten (24 Stunden, letzter Wert je Intervall); Anzeige mit Datenabdeckung, fehlende Werte bleiben Lücken. Home-Assistant-Recorder kann den Sensor unabhängig davon aufzeichnen.
+- Keine zusätzlichen Router-Abfragen, ICMP-Proben oder Speedtests. Panel-Cache aktualisiert.
+
 ## 0.1.82 – Speedtest-Serverauswahl
 
 - Automatische oder manuelle Serverauswahl in den Integrationsoptionen; zusätzlich Auswahl im Speedtest-Reiter für den nächsten manuellen Test. Der konfigurierte Standard gilt für geplante Tests.

@@ -18,6 +18,7 @@ from .coordinator import GponCoordinator
 from .quality_coordinator import QualityCoordinator
 from .speedtest_coordinator import SpeedtestCoordinator
 from .diagnosis_coordinator import DiagnosisCoordinator
+from .health_coordinator import HealthCoordinator
 from .panel_device import select_panel_device_id
 
 _LOGGER = logging.getLogger(__name__)
@@ -103,7 +104,7 @@ async def _async_register_panel(hass: HomeAssistant, entry) -> None:
         frontend_url_path=PANEL_URL,
         sidebar_title=PANEL_TITLE,
         sidebar_icon=PANEL_ICON,
-        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.82",
+        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.83",
         config={
             "entities": entities,
             "device_id": device_id,
@@ -131,6 +132,9 @@ async def async_setup_entry(hass: HomeAssistant, entry) -> bool:
     coordinator.diagnosis = DiagnosisCoordinator(hass, entry, coordinator)
     entry.async_on_unload(coordinator.diagnosis.stop_listeners)
     await coordinator.diagnosis.async_start()
+    coordinator.health = HealthCoordinator(hass, entry, coordinator)
+    entry.async_on_unload(coordinator.health.stop_listeners)
+    await coordinator.health.async_start()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await _async_register_panel(hass, entry)
@@ -145,6 +149,7 @@ async def _async_reload_options(hass, entry):
 async def async_unload_entry(hass: HomeAssistant, entry) -> bool:
     ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if ok:
+        await hass.data[DOMAIN][entry.entry_id].health.async_stop()
         await hass.data[DOMAIN][entry.entry_id].speedtest.async_stop()
         await hass.data[DOMAIN][entry.entry_id].diagnosis.async_stop()
         hass.data[DOMAIN].pop(entry.entry_id, None)
