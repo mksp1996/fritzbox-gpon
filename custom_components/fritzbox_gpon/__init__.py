@@ -16,6 +16,7 @@ from homeassistant.helpers.service import async_register_admin_service
 from .const import DOMAIN, PLATFORMS
 from .coordinator import GponCoordinator
 from .quality_coordinator import QualityCoordinator
+from .speedtest_coordinator import SpeedtestCoordinator
 from .diagnosis_coordinator import DiagnosisCoordinator
 from .panel_device import select_panel_device_id
 
@@ -35,6 +36,14 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         await router.diagnosis.faults.async_manual(router.diagnosis.data or {})
 
     async_register_admin_service(hass, DOMAIN, "report_fault", manual_report,
+                                 schema=vol.Schema({vol.Required("entry_id"): str}))
+    async def run_speedtest(call):
+        router = hass.data.get(DOMAIN, {}).get(call.data["entry_id"])
+        if router is None or not hasattr(router, "speedtest"):
+            raise HomeAssistantError("FRITZ!Box GPON nicht verfügbar")
+        await router.speedtest.async_run()
+
+    async_register_admin_service(hass, DOMAIN, "run_speedtest", run_speedtest,
                                  schema=vol.Schema({vol.Required("entry_id"): str}))
     return True
 
@@ -94,7 +103,7 @@ async def _async_register_panel(hass: HomeAssistant, entry) -> None:
         frontend_url_path=PANEL_URL,
         sidebar_title=PANEL_TITLE,
         sidebar_icon=PANEL_ICON,
-        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.80",
+        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.81",
         config={
             "entities": entities,
             "device_id": device_id,
@@ -117,6 +126,8 @@ async def async_setup_entry(hass: HomeAssistant, entry) -> bool:
     await coordinator.async_config_entry_first_refresh()
     coordinator.quality = QualityCoordinator(hass, entry)
     await coordinator.quality.async_refresh()
+    coordinator.speedtest = SpeedtestCoordinator(hass, entry, coordinator)
+    await coordinator.speedtest.async_start()
     coordinator.diagnosis = DiagnosisCoordinator(hass, entry, coordinator)
     entry.async_on_unload(coordinator.diagnosis.stop_listeners)
     await coordinator.diagnosis.async_start()
@@ -134,6 +145,7 @@ async def _async_reload_options(hass, entry):
 async def async_unload_entry(hass: HomeAssistant, entry) -> bool:
     ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if ok:
+        await hass.data[DOMAIN][entry.entry_id].speedtest.async_stop()
         await hass.data[DOMAIN][entry.entry_id].diagnosis.async_stop()
         hass.data[DOMAIN].pop(entry.entry_id, None)
         frontend.async_remove_panel(hass, PANEL_URL, warn_if_unknown=False)

@@ -12,6 +12,14 @@ MAX_HISTORY_ATTRIBUTES = 200
 MAX_CONNECTION_EVENTS_ATTRIBUTES = 8
 
 SENSORS = {
+    "speedtest_download": ("Speedtest Download", "mdi:download", "measurement", "Mbit/s"),
+    "speedtest_upload": ("Speedtest Upload", "mdi:upload", "measurement", "Mbit/s"),
+    "speedtest_latency": ("Speedtest HTTP-Latenz", "mdi:timer-outline", "measurement", "ms"),
+    "speedtest_jitter": ("Speedtest HTTP-Jitter", "mdi:chart-line", "measurement", "ms"),
+    "speedtest_download_pct": ("Speedtest Download Anteil Internet-Bandbreite", "mdi:percent", "measurement", "%"),
+    "speedtest_upload_pct": ("Speedtest Upload Anteil Internet-Bandbreite", "mdi:percent", "measurement", "%"),
+    "speedtest_measured_at": ("Speedtest Letzte erfolgreiche Messung", "mdi:clock-outline", None, None),
+    "speedtest_status": ("Speedtest Status", "mdi:speedometer", None, None),
     "internet_ping": ("Internet Ping aktuell", "mdi:timer-outline", "measurement", "ms"),
     "internet_ping_avg": ("Internet Ping Durchschnitt", "mdi:timer-outline", "measurement", "ms"),
     "internet_ping_min": ("Internet Ping Minimum", "mdi:timer-outline", "measurement", "ms"),
@@ -140,7 +148,7 @@ QUALITY_KEYS = {"internet_ping", "internet_ping_avg", "internet_ping_min", "inte
 
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([GponSensor(coordinator.diagnosis if key.startswith("diagnosis_") else coordinator.quality if key in QUALITY_KEYS else coordinator, entry, key, meta)
+    async_add_entities([GponSensor(coordinator.speedtest if key.startswith("speedtest_") else coordinator.diagnosis if key.startswith("diagnosis_") else coordinator.quality if key in QUALITY_KEYS else coordinator, entry, key, meta)
                         for key, meta in SENSORS.items()])
 
 
@@ -154,7 +162,7 @@ class GponSensor(CoordinatorEntity, SensorEntity):
         self._attr_unique_id = f"{entry.entry_id}_{key}"
         self._attr_native_unit_of_measurement = (
             UnitOfInformation.BYTES if unit == "B"
-            else UnitOfDataRate.MEGABITS_PER_SECOND if key in {"traffic_download_bps", "traffic_upload_bps", "internet_bandwidth_download", "internet_bandwidth_upload"}
+            else UnitOfDataRate.MEGABITS_PER_SECOND if key in {"traffic_download_bps", "traffic_upload_bps", "internet_bandwidth_download", "internet_bandwidth_upload", "speedtest_download", "speedtest_upload"}
             else UnitOfDataRate.GIGABITS_PER_SECOND if key in {"connection_rate_down", "connection_rate_up"}
             else UnitOfTime.SECONDS if unit == "s"
             else unit
@@ -163,9 +171,9 @@ class GponSensor(CoordinatorEntity, SensorEntity):
             self._attr_device_class = SensorDeviceClass.DATA_SIZE
         elif unit in {"s", "ms"}:
             self._attr_device_class = SensorDeviceClass.DURATION
-        elif key in {"ipv4_connected_since", "ipv6_connected_since"}:
+        elif key in {"ipv4_connected_since", "ipv6_connected_since", "speedtest_measured_at"}:
             self._attr_device_class = SensorDeviceClass.TIMESTAMP
-        elif key in {"internet_bandwidth_download", "internet_bandwidth_upload"}:
+        elif key in {"internet_bandwidth_download", "internet_bandwidth_upload", "speedtest_download", "speedtest_upload"}:
             self._attr_device_class = SensorDeviceClass.DATA_RATE
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
@@ -184,7 +192,7 @@ class GponSensor(CoordinatorEntity, SensorEntity):
         if not isinstance(item, dict):
             return None
         value = item.get("value")
-        if self.key in {"ipv4_connected_since", "ipv6_connected_since"} and value is not None:
+        if self.key in {"ipv4_connected_since", "ipv6_connected_since", "speedtest_measured_at"} and value is not None:
             return datetime.fromisoformat(value)
         if self.key in {"connection_rate_down", "connection_rate_up"} and value is not None:
             return value if item.get("unit") == "Gbit/s" else value / 1_000_000
@@ -209,6 +217,9 @@ class GponSensor(CoordinatorEntity, SensorEntity):
         attrs = {
             "tr064_field": item.get("source") if isinstance(item, dict) else None,
         }
+
+        if self.key == "speedtest_status" and isinstance(item, dict):
+            attrs.update({name: item[name] for name in ("auto", "interval_hours", "history") if name in item})
 
         if self.key.startswith("diagnosis_") and isinstance(item, dict):
             attrs.update({name: item[name] for name in ("code", "fiber", "optical", "icmp", "events", "rounds", "window", "fault_report") if name in item})

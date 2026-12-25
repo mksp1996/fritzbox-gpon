@@ -26,7 +26,9 @@
           "fault_report_auto": "Automatically send incident reports (opt-in)",
           "fault_report_script": "Notification script (script.name; blank = local only)",
           "fault_report_delay_minutes": "Minimum incident duration (minutes)",
-          "fault_report_include_warnings": "Include warnings"
+          "fault_report_include_warnings": "Include warnings",
+          "speedtest_auto": "Automatic speed tests (Cloudflare, opt-in)",
+          "speedtest_interval_hours": "Speed test interval (hours, 6–168)"
         }
       }
     },

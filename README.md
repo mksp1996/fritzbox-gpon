@@ -1,3 +1,12 @@
+## 0.1.81 – Integrierter Speedtest
+
+- Neuer Cockpit-Reiter **Speedtest** mit manuellem Start (Administrator), Download, Upload, HTTP-Latenz und HTTP-Jitter, Status, letzter erfolgreicher Messung und lokal gespeicherten letzten 20 erfolgreichen Tests.
+- Acht neue Sensoren inklusive Vergleich zur von der FRITZ!Box gemeldeten maximalen Internet-Bandbreite (kein GPON-Leitungsraten-Vergleich). Bei fehlender Referenz bleibt der prozentuale Wert unbekannt; Werte über 100 % sind möglich.
+- Standardmäßig keine automatischen Geschwindigkeitstests. Optional in den Integrationsoptionen aktivierbar (6–168 Stunden, Standard 24 Stunden; erste Messung nach Ablauf des Intervalls). Der manuelle HA-Dienst `fritzbox_gpon.run_speedtest` benötigt die Config-Entry-ID (`entry_id`) und Admin-Berechtigung. Keine parallelen Messungen, mindestens fünf Minuten Abstand; keine automatischen Wiederholungen bei Fehlern.
+- Die Messung erfolgt vom Home-Assistant-Host über HTTPS zu [Cloudflare](https://github.com/cloudflare/speedtest) mit synthetischen Testdaten, bis zu 61 MB Download und 36 MB Upload je Test (zuzüglich Protokoll-Overhead), maximal 90 Sekunden. Cloudflare sieht die öffentliche IP-Adresse. Keine FRITZ!Box-Zugangsdaten oder Diagnoseberichte werden an den Messserver übermittelt.
+- Die Messung verwendet eine einzelne HTTP-Verbindung mit ansteigenden Transfergrößen. Ergebnis ist eine Annäherung an die verfügbare Bandbreite, abhängig von Home-Assistant-Hardware, LAN, Netzlast und Messziel; besonders Gigabit-Anschlüsse können unterschätzt werden. HTTP-Latenz/Jitter sind keine ICMP-Werte. Kein rechtsverbindlicher Bandbreitennachweis.
+- Ein fehlgeschlagener Test behält die letzten erfolgreichen Werte; Status zeigt den Fehler. Kein Speedtest beim Laden, bei Sensoraktualisierung, im Störungsfall oder bei deaktivierter Automatik. Panel-Cache aktualisiert.
+
 ## 0.1.79
 - Diagnose-Reiter um Störungsmeldung erweitert: automatische lokale Berichte nach wiederholt beobachteter Störung, manuelle Meldung (nur Administratoren), Status, Warteschlange und Download des letzten Berichts.
 - Standardmäßig lokale Berichte nach mindestens 5 Minuten bestätigter kritischer Diagnose. Dauer und optionale Warnungsstufen in den Integrationsoptionen konfigurierbar; keine automatische Meldung allein durch fehlende Messwerte. ICMP ohne Antwort ist kein Beweis für einen Internetausfall. Die Bestätigung benötigt wiederholte Beobachtungen der relevanten Datenquelle, nicht allein einen Zeitablauf.

@@ -26,7 +26,9 @@
           "fault_report_auto": "Automatischer Versand von Störungsberichten (freiwillig)",
           "fault_report_script": "Meldeskript (script.name; leer = nur lokal)",
           "fault_report_delay_minutes": "Mindestdauer der Störung (Minuten)",
-          "fault_report_include_warnings": "Auch bei Warnungen melden"
+          "fault_report_include_warnings": "Auch bei Warnungen melden",
+          "speedtest_auto": "Automatische Speedtests (Cloudflare, freiwillig)",
+          "speedtest_interval_hours": "Speedtest-Intervall (Stunden, 6–168)"
         }
       }
     },

@@ -5,7 +5,8 @@ from homeassistant.core import callback
 from .const import (DOMAIN, DEFAULT_PORT, CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL,
                     CONF_QUALITY_ENABLED, CONF_QUALITY_TARGET, DEFAULT_QUALITY_TARGET,
                     CONF_FAULT_AUTO, CONF_FAULT_SCRIPT, CONF_FAULT_DELAY,
-                    CONF_FAULT_WARNINGS, DEFAULT_FAULT_DELAY)
+                    CONF_FAULT_WARNINGS, DEFAULT_FAULT_DELAY,
+                    CONF_SPEEDTEST_AUTO, CONF_SPEEDTEST_INTERVAL)
 from .internet_quality import validate_target
 from .fault_report import validate_script
 
@@ -45,6 +46,9 @@ class FritzboxGponOptionsFlow(config_entries.OptionsFlow):
             if not errors:
                 return self.async_create_entry(title="", data=user_input)
         schema = vol.Schema({
+            vol.Optional(CONF_SPEEDTEST_AUTO, default=self.config_entry.options.get(CONF_SPEEDTEST_AUTO, False)): bool,
+            vol.Optional(CONF_SPEEDTEST_INTERVAL, default=self.config_entry.options.get(CONF_SPEEDTEST_INTERVAL, 24)):
+                vol.All(vol.Coerce(int), vol.Range(min=6, max=168)),
             vol.Optional(CONF_SCAN_INTERVAL, default=self.config_entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)):
                 vol.All(vol.Coerce(int), vol.Range(min=30, max=3600)),
             vol.Optional(CONF_QUALITY_ENABLED, default=self.config_entry.options.get(CONF_QUALITY_ENABLED, True)): bool,

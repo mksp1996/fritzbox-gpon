@@ -484,3 +484,40 @@ test("incident reporting is admin-only and never implies provider delivery", asy
     assert.equal(calls[0][2].entry_id, "entry-123");
     assert.match(panel.faultReportPanel(), /keine Zustellung beim Netzbetreiber/);
 });
+
+test("speedtest tab handles empty, measured and running states; only admins can start", async () => {
+    const {panel} = makePanel();
+    panel._panel.config.entry_id = "entry-1";
+    panel._panel.config.entities.speedtest_status = "sensor.test_status";
+    panel._panel.config.entities.speedtest_download = "sensor.test_down";
+    panel._panel.config.entities.speedtest_upload = "sensor.test_up";
+    panel._hass.states["sensor.test_status"] = {state:"idle",attributes:{auto:false,history:[]}};
+    panel._hass.user = {is_admin:false};
+    assert.match(panel.speedtestOverview(), /Noch keine erfolgreiche Messung/);
+    assert.doesNotMatch(panel.speedtestOverview(), /class="speedtest-start"/);
+    panel._hass.user.is_admin = true;
+    assert.match(panel.speedtestOverview(), /Speedtest starten/);
+    panel._hass.states["sensor.test_down"] = {state:"1000",attributes:{unit_of_measurement:"Mbit/s"}};
+    panel._hass.states["sensor.test_up"] = {state:"500",attributes:{unit_of_measurement:"Mbit/s"}};
+    panel._hass.states["sensor.test_status"] = {state:"success",attributes:{history:[{download:1000,upload:500,latency:10,jitter:2,measured_at:"2026-12-25T10:00:00Z"}]}};
+    assert.match(panel.speedtestOverview(), /500 Mbit\/s/);
+    assert.match(panel.speedtestOverview(), /Jitter 2 ms/);
+    let calls=0;
+    panel.render=()=>{};
+    panel._hass.callService=async (domain, service, data)=>{
+        assert.equal(domain,"fritzbox_gpon");
+        assert.equal(service,"run_speedtest");
+        assert.equal(data.entry_id,"entry-1");
+        calls++;
+    };
+    await panel.runSpeedtest();
+    assert.equal(calls,1);
+    panel._hass.states["sensor.test_status"].state="running";
+    assert.match(panel.speedtestOverview(), /class="speedtest-start" disabled/);
+    await panel.runSpeedtest();
+    assert.equal(calls,1);
+    panel._hass.states["sensor.test_status"].state="idle";
+    panel._hass.user.is_admin=false;
+    await panel.runSpeedtest();
+    assert.equal(calls,1);
+});

@@ -17,3 +17,6 @@ CONF_FAULT_SCRIPT = "fault_report_script"
 CONF_FAULT_DELAY = "fault_report_delay_minutes"
 CONF_FAULT_WARNINGS = "fault_report_include_warnings"
 DEFAULT_FAULT_DELAY = 5
+
+CONF_SPEEDTEST_AUTO = "speedtest_auto"
+CONF_SPEEDTEST_INTERVAL = "speedtest_interval_hours"
