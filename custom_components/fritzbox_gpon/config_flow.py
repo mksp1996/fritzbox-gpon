@@ -6,9 +6,10 @@ from .const import (DOMAIN, DEFAULT_PORT, CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTER
                     CONF_QUALITY_ENABLED, CONF_QUALITY_TARGET, DEFAULT_QUALITY_TARGET,
                     CONF_FAULT_AUTO, CONF_FAULT_SCRIPT, CONF_FAULT_DELAY,
                     CONF_FAULT_WARNINGS, DEFAULT_FAULT_DELAY,
-                    CONF_SPEEDTEST_AUTO, CONF_SPEEDTEST_INTERVAL)
+                    CONF_SPEEDTEST_AUTO, CONF_SPEEDTEST_INTERVAL, CONF_SPEEDTEST_SERVER)
 from .internet_quality import validate_target
 from .fault_report import validate_script
+from .speedtest import CUSTOM_SERVER_KEYS, SERVER_MODES, validate_server_url, configured_servers
 
 class FritzboxGponConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
@@ -43,9 +44,20 @@ class FritzboxGponOptionsFlow(config_entries.OptionsFlow):
                 errors[CONF_FAULT_SCRIPT] = "invalid_fault_script"
             if user_input.get(CONF_FAULT_AUTO) and not user_input.get(CONF_FAULT_SCRIPT):
                 errors[CONF_FAULT_SCRIPT] = "fault_script_required"
+            for key in CUSTOM_SERVER_KEYS:
+                try:
+                    user_input[key] = validate_server_url(user_input.get(key, ""))
+                except ValueError:
+                    errors[key] = "invalid_speedtest_server"
+            mode = user_input.get(CONF_SPEEDTEST_SERVER, "auto")
+            if mode != "auto" and mode not in configured_servers(user_input):
+                errors[CONF_SPEEDTEST_SERVER] = "missing_speedtest_server"
             if not errors:
                 return self.async_create_entry(title="", data=user_input)
         schema = vol.Schema({
+            vol.Optional(CONF_SPEEDTEST_SERVER, default=self.config_entry.options.get(CONF_SPEEDTEST_SERVER, "auto")):
+                vol.In(SERVER_MODES),
+            **{vol.Optional(key, default=self.config_entry.options.get(key, "")): str for key in CUSTOM_SERVER_KEYS},
             vol.Optional(CONF_SPEEDTEST_AUTO, default=self.config_entry.options.get(CONF_SPEEDTEST_AUTO, False)): bool,
             vol.Optional(CONF_SPEEDTEST_INTERVAL, default=self.config_entry.options.get(CONF_SPEEDTEST_INTERVAL, 24)):
                 vol.All(vol.Coerce(int), vol.Range(min=6, max=168)),

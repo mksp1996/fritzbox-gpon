@@ -70,3 +70,49 @@ class SpeedtestTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["jitter"], 10)
         self.assertEqual(download.await_count, 9)
         self.assertEqual(upload.await_count, 3)
+
+    def test_server_configuration_and_url_validation(self):
+        for invalid in ("http://example.com", "https://user:pw@example.com",
+                        "https://example.com/path", "https://example.com?q=x",
+                        "https://example.com:99999", "https://example.com/#fragment"):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ValueError):
+                    speedtest.validate_server_url(invalid)
+        self.assertEqual(speedtest.validate_server_url(" https://EXAMPLE.com/ "), "https://example.com")
+        servers = speedtest.configured_servers({
+            "speedtest_custom1": "https://example.com",
+            "speedtest_custom2": "https://example.com/",
+            "speedtest_custom3": "",
+        })
+        self.assertEqual(list(servers), ["cloudflare", "custom1"])
+        self.assertEqual(servers["custom1"], ("https://example.com", "/down", "/up", "example.com"))
+
+    async def test_auto_selects_lowest_reachable_latency(self):
+        servers = speedtest.configured_servers({
+            "speedtest_custom1": "https://one.example",
+            "speedtest_custom2": "https://two.example",
+        })
+        with patch.object(speedtest, "_probe", AsyncMock(side_effect=[.03, TimeoutError(), .01])):
+            chosen = await speedtest.select_server(None, servers, "auto")
+        self.assertEqual(chosen, servers["custom2"])
+
+    async def test_manual_selection_does_not_probe_other_servers(self):
+        servers = speedtest.configured_servers({"speedtest_custom1": "https://one.example"})
+        with patch.object(speedtest, "_probe", AsyncMock()) as probe:
+            chosen = await speedtest.select_server(None, servers, "custom1")
+            probe.assert_not_awaited()
+        self.assertEqual(chosen, servers["custom1"])
+        with self.assertRaises(ValueError):
+            await speedtest.select_server(None, servers, "custom2")
+
+    async def test_auto_rejects_all_unreachable_servers(self):
+        with patch.object(speedtest, "_probe", AsyncMock(side_effect=TimeoutError())):
+            with self.assertRaises(ValueError):
+                await speedtest.select_server(None, speedtest.configured_servers({}), "auto")
+
+    def test_last_server_and_legacy_history(self):
+        data = speedtest.result_data([{"download": 500}, {"server": "custom.example", "download": 600}],
+                                     "success", False, 24)
+        self.assertEqual(data["speedtest_server"]["value"], "custom.example")
+        self.assertEqual(data["speedtest_status"]["history"][0]["server"], "Cloudflare")
+        self.assertIsNone(speedtest.result_data([], "idle", False, 24)["speedtest_server"]["value"])

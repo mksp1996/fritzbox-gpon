@@ -9,8 +9,8 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from datetime import timedelta
 
-from .const import DOMAIN, CONF_SPEEDTEST_AUTO, CONF_SPEEDTEST_INTERVAL
-from .speedtest import MAX_HISTORY, measure, percent, result_data
+from .const import DOMAIN, CONF_SPEEDTEST_AUTO, CONF_SPEEDTEST_INTERVAL, CONF_SPEEDTEST_SERVER
+from .speedtest import MAX_HISTORY, measure, percent, result_data, configured_servers
 
 _LOGGER = logging.getLogger(__name__)
 COOLDOWN = 300
@@ -22,6 +22,10 @@ class SpeedtestCoordinator(DataUpdateCoordinator):
         self.router = router
         self.auto = entry.options.get(CONF_SPEEDTEST_AUTO, False)
         self.interval = entry.options.get(CONF_SPEEDTEST_INTERVAL, 24)
+        self.servers = configured_servers(entry.options)
+        self.server_mode = entry.options.get(CONF_SPEEDTEST_SERVER, "auto")
+        if self.server_mode != "auto" and self.server_mode not in self.servers:
+            self.server_mode = "auto"
         self.store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_speedtest")
         # One test at a time across all entries, including during reloads.
         self.gate = hass.data.setdefault(DOMAIN, {}).setdefault("_speedtest_gate", {})
@@ -32,7 +36,7 @@ class SpeedtestCoordinator(DataUpdateCoordinator):
         self.stopped = False
 
     def _publish(self):
-        self.async_set_updated_data(result_data(self.history, self.status, self.auto, self.interval))
+        self.async_set_updated_data(result_data(self.history, self.status, self.auto, self.interval, self.server_mode, self.servers))
 
     async def async_start(self):
         try:
@@ -55,9 +59,12 @@ class SpeedtestCoordinator(DataUpdateCoordinator):
 
     async def _async_update_data(self):
         # Entity refresh is read-only and never triggers traffic.
-        return result_data(self.history, self.status, self.auto, self.interval)
+        return result_data(self.history, self.status, self.auto, self.interval, self.server_mode, self.servers)
 
-    async def async_run(self):
+    async def async_run(self, server_mode=None):
+        mode = self.server_mode if server_mode is None else server_mode
+        if mode != "auto" and mode not in self.servers:
+            raise HomeAssistantError("Speedtest-Server nicht konfiguriert.")
         if self.stopped:
             raise HomeAssistantError("Speedtest nicht verfügbar.")
         now = monotonic()
@@ -69,16 +76,16 @@ class SpeedtestCoordinator(DataUpdateCoordinator):
         self.gate.update(running=True, last=now)
         self.status = "running"
         self._publish()
-        self.task = self.hass.async_create_task(self._run())
+        self.task = self.hass.async_create_task(self._run(mode))
         try:
             await self.task
         finally:
             self.task = None
             self.gate["running"] = False
 
-    async def _run(self):
+    async def _run(self, mode):
         try:
-            result = await measure()
+            result = await measure(self.servers, mode)
             # Compare only with the router's reported Internet bandwidth,
             # never the optical GPON line rate.
             router = self.router.data if self.router.last_update_success else {}

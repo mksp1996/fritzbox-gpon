@@ -521,3 +521,22 @@ test("speedtest tab handles empty, measured and running states; only admins can 
     await panel.runSpeedtest();
     assert.equal(calls,1);
 });
+
+test("speedtest server choices show configured options and manual override is sent", async () => {
+    const {panel} = makePanel();
+    panel._panel.config.entry_id="entry-1";
+    panel._panel.config.entities.speedtest_status="sensor.status";
+    panel._panel.config.entities.speedtest_server="sensor.server";
+    panel._hass.user={is_admin:true};
+    panel._hass.states["sensor.status"]={state:"success",attributes:{server_mode:"auto",server_choices:{cloudflare:"Cloudflare",custom1:"my.example"},history:[{server:"my.example",download:500}]}};
+    panel._hass.states["sensor.server"]={state:"my.example",attributes:{}};
+    assert.match(panel.speedtestOverview(), /Automatisch \(niedrigste HTTP-Latenz\)/);
+    assert.match(panel.speedtestOverview(), /value="custom1"/);
+    assert.match(panel.speedtestOverview(), /my\.example/);
+    assert.doesNotMatch(panel.speedtestOverview(), /value="custom2"/);
+    panel._speedtestSelection="custom1";
+    assert.match(panel.speedtestOverview(), /value="custom1" selected/);
+    panel.render=()=>{};
+    panel._hass.callService=async(_domain,_service,data)=>assert.equal(data.server_mode,"custom1");
+    await panel.runSpeedtest();
+});

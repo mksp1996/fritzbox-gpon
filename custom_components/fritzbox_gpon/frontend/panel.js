@@ -372,19 +372,28 @@ historyStorageKey(key){
   const states={idle:"Bereit",running:"Messung läuft …",success:"Messung abgeschlossen",error:"Messung fehlgeschlagen"};
   const status=Object.hasOwn(states,entity?.state)?states[entity.state]:"Nicht verfügbar";
   const canRun=this._hass?.user?.is_admin===true&&typeof this._panel?.config?.entry_id==="string"&&Object.hasOwn(states,entity?.state);
+  const choices={auto:"Automatisch (niedrigste HTTP-Latenz)"};
+  const known=["cloudflare","custom1","custom2","custom3"];
+  for(const key of known){if(typeof a.server_choices?.[key]==="string")choices[key]=a.server_choices[key];}
+  if(!choices.cloudflare)choices.cloudflare="Cloudflare";
+  const configured=Object.hasOwn(choices,a.server_mode)?a.server_mode:"auto";
+  const selected=Object.hasOwn(choices,this._speedtestSelection)?this._speedtestSelection:configured;
+  const serverOptions=Object.entries(choices).map(([key,label])=>'<option value="'+this.esc(key)+'" '+(key===selected?'selected':'')+'>'+this.esc(label)+'</option>').join("");
   const number=(v,u)=>typeof v==="number"&&Number.isFinite(v)?new Intl.NumberFormat("de-DE",{maximumFractionDigits:2}).format(v)+" "+u:"—";
   const date=v=>typeof v==="string"&&Number.isFinite(Date.parse(v))?new Date(v).toLocaleString("de-DE"):"—";
   const history=Array.isArray(a.history)?a.history.slice(-20).reverse().filter(v=>v&&typeof v==="object"):[];
   const cards=[["speedtest_download","Download"],["speedtest_upload","Upload"],["speedtest_latency","HTTP-Latenz"],["speedtest_jitter","HTTP-Jitter"]].map(([key,label])=>'<div class="usage-card"><div class="row"><span>'+this.esc(label)+'</span><b>'+this.esc(this.val(key))+'</b></div></div>').join("");
-  const rows=history.map(v=>'<div class="speedtest-history-row"><b>'+this.esc(date(v.measured_at))+'</b><span>↓ '+this.esc(number(v.download,"Mbit/s"))+'</span><span>↑ '+this.esc(number(v.upload,"Mbit/s"))+'</span><span>Latenz '+this.esc(number(v.latency,"ms"))+'</span><span>Jitter '+this.esc(number(v.jitter,"ms"))+'</span></div>').join("");
+  const rows=history.map(v=>'<div class="speedtest-history-row"><b>'+this.esc(date(v.measured_at))+' · '+this.esc(typeof v.server==="string"?v.server:"Cloudflare")+'</b><span>↓ '+this.esc(number(v.download,"Mbit/s"))+'</span><span>↑ '+this.esc(number(v.upload,"Mbit/s"))+'</span><span>Latenz '+this.esc(number(v.latency,"ms"))+'</span><span>Jitter '+this.esc(number(v.jitter,"ms"))+'</span></div>').join("");
   return '<div class="internet-view">'+
    this.section("Internet-Speedtest","activity",'<div class="row"><span>Status</span><b role="status">'+this.esc(status)+'</b></div>'+
-    '<div class="row"><span>Messziel</span><b>Cloudflare (HTTPS)</b></div>'+
+    '<div class="row"><span>Standard-Messserver</span><b>'+this.esc(choices[configured])+'</b></div>'+
+    '<div class="row"><span>Letzter Messserver</span><b>'+this.esc(this.val("speedtest_server"))+'</b></div>'+
+    (canRun?'<div class="row"><label for="speedtest-server">Server für diese Messung</label><select id="speedtest-server" '+(this._speedtestBusy||entity.state==="running"?'disabled':'')+'>'+serverOptions+'</select></div>':'')+
     '<div class="row"><span>Automatische Messung</span><b>'+(!entity?"—":a.auto===true?"Alle "+this.esc(number(a.interval_hours,"h")):"Deaktiviert")+'</b></div>'+
     '<div class="row"><span>Letzte erfolgreiche Messung</span><b>'+this.esc(date(this.entity("speedtest_measured_at")?.state))+'</b></div>'+
     (canRun?'<button type="button" class="speedtest-start" '+(this._speedtestBusy||entity.state==="running"?'disabled':'')+'>'+(this._speedtestBusy||entity.state==="running"?"Messung läuft …":"Speedtest starten")+'</button>':'')+
     (this._speedtestFeedback?'<p role="status" class="monitor-note">'+this.esc(this._speedtestFeedback)+'</p>':'')+
-    '<p class="monitor-note">Misst vom Home-Assistant-Host zu Cloudflare; bis zu 97 MB Nutzdaten je Test. Cloudflare sieht die öffentliche IP-Adresse. Automatische Messungen sind in den Integrationsoptionen aktivierbar.</p>')+
+    '<p class="monitor-note">Misst vom Home-Assistant-Host über HTTPS; bis zu 97 MB Nutzdaten je Test (plus kleine Serverproben). Messserver sehen die öffentliche IP-Adresse. Standardserver, weitere eigene Server und Zeitplan in den Integrationsoptionen einstellen.</p>')+
    this.section("Letzte erfolgreiche Messwerte","chart",'<div class="speedtest-grid">'+cards+'</div>'+this.row("speedtest_download_pct")+this.row("speedtest_upload_pct")+
     '<p class="monitor-note">Vergleich zur von der FRITZ!Box gemeldeten maximalen Internet-Bandbreite zum Messzeitpunkt. HTTP-Latenz ist kein ICMP-Ping. Einzelverbindung und begrenzte Datenmenge können schnelle Anschlüsse unterschätzen.</p>')+
    this.section("Messverlauf (letzte 20 Tests)","chart",rows||'<p class="empty">Noch keine erfolgreiche Messung.</p>')+'</div>';
@@ -393,7 +402,10 @@ historyStorageKey(key){
   if(this._speedtestBusy||this._hass?.user?.is_admin!==true||!this._panel?.config?.entry_id||this.entity("speedtest_status")?.state==="running")return;
   this._speedtestBusy=true;this._speedtestFeedback="";this.render();
   try{
-   await this._hass.callService("fritzbox_gpon","run_speedtest",{entry_id:this._panel.config.entry_id});
+   const data={entry_id:this._panel.config.entry_id};
+   const available=this.entity("speedtest_status")?.attributes?.server_choices||{};
+   if(this._speedtestSelection==="auto"||this._speedtestSelection==="cloudflare"||Object.hasOwn(available,this._speedtestSelection))data.server_mode=this._speedtestSelection;
+   await this._hass.callService("fritzbox_gpon","run_speedtest",data);
   }catch(e){this._speedtestFeedback="Messung nicht abgeschlossen. Bei einem kürzlich gestarteten Test bitte fünf Minuten warten.";}
   finally{this._speedtestBusy=false;this.render();}
  }
@@ -434,7 +446,7 @@ historyStorageKey(key){
  '.entities-link{align-items:center;justify-content:center;gap:6px;flex:none;padding:10px 12px;border-radius:10px;background:#e8eef5;color:#34465c;text-decoration:none;font-size:13px;font-weight:650;white-space:nowrap;min-height:40px}.entities-link:not([hidden]){display:inline-flex}.entities-link svg{margin:0;width:20px;height:20px}.entities-link:hover{background:#dce9f5}.entities-link:focus-visible{outline:2px solid #168be0;outline-offset:3px}@media(prefers-color-scheme:dark){.entities-link{background:#293847;color:#e5edf5}.entities-link:hover{background:#344454}}@media(max-width:760px){.top{flex-wrap:wrap;gap:9px}.top .count{margin-left:0}.entities-link{margin-left:auto}}'+
  '.diagnosis-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.diagnosis-grid h3{margin:0;font-size:15px}.diagnosis-download{background:#0877d9;color:#fff;border:0;border-radius:10px;padding:12px 16px;font:inherit;font-weight:650;cursor:pointer}.diagnosis-download:focus-visible{outline:2px solid #168be0;outline-offset:3px}@media(max-width:950px){.diagnosis-grid{grid-template-columns:1fr}}'+
  '@media(max-width:760px){.card .two{grid-template-columns:minmax(0,1fr)}.row,.fiber-info-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:baseline;gap:8px}.row span,.fiber-info-row span{min-width:0;overflow-wrap:break-word}.row b,.fiber-info-row b{min-width:0;word-break:normal;overflow-wrap:break-word;white-space:normal}}'+
- '.speedtest-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.speedtest-grid .row{gap:8px}.speedtest-grid .row b{white-space:normal;overflow-wrap:anywhere;text-align:right}.speedtest-start{background:#0877d9;color:#fff;border:0;border-radius:10px;padding:12px 16px;font:inherit;font-weight:650;cursor:pointer}.speedtest-start:disabled{opacity:.55;cursor:default}.speedtest-start:focus-visible{outline:2px solid #168be0;outline-offset:3px}.speedtest-history-row{display:grid;grid-template-columns:1.4fr repeat(4,minmax(0,1fr));gap:8px;padding:12px 0;border-bottom:1px solid var(--divider-color,#d7e0e8);font-size:13px;overflow-wrap:anywhere}@media(max-width:660px){.speedtest-grid{grid-template-columns:1fr}.speedtest-history-row{grid-template-columns:repeat(2,minmax(0,1fr))}.speedtest-history-row b{grid-column:1/-1}}'+
+ '.speedtest-history-row b{overflow-wrap:anywhere}#speedtest-server{max-width:60%;min-width:0;padding:8px;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color,#d7e0e8);border-radius:8px}.speedtest-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.speedtest-grid .row{gap:8px}.speedtest-grid .row b{white-space:normal;overflow-wrap:anywhere;text-align:right}.speedtest-start{background:#0877d9;color:#fff;border:0;border-radius:10px;padding:12px 16px;font:inherit;font-weight:650;cursor:pointer}.speedtest-start:disabled{opacity:.55;cursor:default}.speedtest-start:focus-visible{outline:2px solid #168be0;outline-offset:3px}.speedtest-history-row{display:grid;grid-template-columns:1.4fr repeat(4,minmax(0,1fr));gap:8px;padding:12px 0;border-bottom:1px solid var(--divider-color,#d7e0e8);font-size:13px;overflow-wrap:anywhere}@media(max-width:660px){.speedtest-grid{grid-template-columns:1fr}.speedtest-history-row{grid-template-columns:repeat(2,minmax(0,1fr))}.speedtest-history-row b{grid-column:1/-1}}'+
  '</style><div class="shell"><header class="top"><button class="menu-toggle" title="Seitenleiste öffnen" aria-label="Seitenleiste öffnen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><div class="brand">'+this.icon("activity")+'</div><div><div class="name">FRITZ!Box GPON</div><div class="model"></div></div><div class="status"></div><div class="count"></div><a class="entities-link" hidden title="Gerät mit Sensoren und Aktivität in Home Assistant öffnen" aria-label="Gerät mit Sensoren und Aktivität in Home Assistant öffnen">'+this.icon("entities")+'<span>Sensoren</span></a><button class="refresh" title="Aktualisieren">'+this.icon("refresh")+'</button></header><nav aria-label="Cockpit-Navigation">'+tabs.map(t=>'<button type="button" data-tab="'+t[0]+'">'+this.icon(t[2])+t[1]+'</button>').join("")+'</nav><main class="detail"></main><div class="metric-modal-slot"></div></div>';
  this.shadowRoot.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{this.tab=b.dataset.tab;this.activeMetric=null;this.render();}));
  this.shadowRoot.querySelector(".menu-toggle").addEventListener("click",()=>{this.dispatchEvent(new CustomEvent("hass-toggle-menu",{bubbles:true,composed:true}));});
@@ -471,6 +483,7 @@ historyStorageKey(key){
   this._renderedBody=body;
   this.shadowRoot.querySelectorAll("[data-metric]").forEach(b=>b.addEventListener("click",()=>{this.activeMetric=b.dataset.metric;this.metricRange="1h";this.render();}));
   this.shadowRoot.querySelector(".diagnosis-download:not(.fault-report):not(.fault-download)")?.addEventListener("click",()=>this.downloadDiagnosis());
+  this.shadowRoot.querySelector("#speedtest-server")?.addEventListener("change",e=>{this._speedtestSelection=e.target.value;});
   this.shadowRoot.querySelector(".speedtest-start")?.addEventListener("click",()=>this.runSpeedtest());
   this.shadowRoot.querySelector(".fault-report")?.addEventListener("click",()=>this.reportFault());
   this.shadowRoot.querySelector(".fault-download")?.addEventListener("click",()=>{

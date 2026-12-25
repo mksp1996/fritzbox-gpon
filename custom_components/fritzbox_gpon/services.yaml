@@ -10,10 +10,21 @@ report_fault:
 
 run_speedtest:
   name: Run internet speed test
-  description: Measures HTTP download, upload and latency from Home Assistant via Cloudflare. Admin only; consumes data.
+  description: Measures HTTP download, upload and latency from Home Assistant via the configured server. Admin only; consumes data.
   fields:
     entry_id:
       name: Integration entry ID
       required: true
       selector:
         text:
+    server_mode:
+      name: Server selection
+      description: Optional override for this run; custom servers must be configured first.
+      selector:
+        select:
+          options:
+            - auto
+            - cloudflare
+            - custom1
+            - custom2
+            - custom3

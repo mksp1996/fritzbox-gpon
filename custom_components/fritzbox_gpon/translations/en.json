@@ -28,14 +28,20 @@
           "fault_report_delay_minutes": "Minimum incident duration (minutes)",
           "fault_report_include_warnings": "Include warnings",
           "speedtest_auto": "Automatic speed tests (Cloudflare, opt-in)",
-          "speedtest_interval_hours": "Speed test interval (hours, 6–168)"
+          "speedtest_interval_hours": "Speed test interval (hours, 6–168)",
+          "speedtest_server_mode": "Speedtest server (auto = automatic)",
+          "speedtest_custom1": "Custom server 1 (HTTPS origin, /down and /up; blank = off)",
+          "speedtest_custom2": "Custom server 2 (HTTPS origin, /down and /up; blank = off)",
+          "speedtest_custom3": "Custom server 3 (HTTPS origin, /down and /up; blank = off)"
         }
       }
     },
     "error": {
       "invalid_quality_target": "Enter a valid unicast IP address.",
       "invalid_fault_script": "Enter a script entity ID such as script.gpon_report",
-      "fault_script_required": "A notification script is required for automatic sending"
+      "fault_script_required": "A notification script is required for automatic sending",
+      "invalid_speedtest_server": "Enter a valid HTTPS origin without credentials, path or query.",
+      "missing_speedtest_server": "The selected server must be configured."
     }
   }
 }

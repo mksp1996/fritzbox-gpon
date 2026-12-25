@@ -1,3 +1,12 @@
+## 0.1.82 – Speedtest-Serverauswahl
+
+- Automatische oder manuelle Serverauswahl in den Integrationsoptionen; zusätzlich Auswahl im Speedtest-Reiter für den nächsten manuellen Test. Der konfigurierte Standard gilt für geplante Tests.
+- Cloudflare ist weiterhin der einzige vorgegebene öffentliche Messserver. Bis zu drei eigene, ausdrücklich autorisierte HTTPS-Messserver können als Origin (z. B. `https://speed.example.com`) hinterlegt werden. Sie müssen die [Cloudflare Worker Speedtest API](https://github.com/cloudflare/worker-speedtest-template) implementieren: GET `/down?bytes=N` liefert exakt N Bytes, POST `/up` nimmt Testdaten an und bestätigt nach Empfang. Keine beliebigen Webseiten oder reinen Downloadserver verwenden.
+- Automatik prüft die konfigurierten Kandidaten mit kleinen HTTP-Download-/Upload-Proben (höchstens 5 Sekunden pro Server) und wählt den erreichbaren Kandidaten mit der niedrigsten medianen HTTP-Latenz. Ohne eigene Server steht nur Cloudflare zur Wahl. Kein zweiter Volltest bei einer später fehlgeschlagenen Messung; Datenvolumen und Sperrzeit bleiben begrenzt.
+- Neuer Sensor „Speedtest Messserver“ sowie Serverangabe pro erfolgreichem Test im Verlauf. Bestehende Messwerte bleiben erhalten; bisherige Messungen stammen von Cloudflare.
+- Server werden nur bei aktiv ausgelöstem Speedtest kontaktiert, nicht bei Konfiguration oder Systemstart. Die Messziele sehen die öffentliche IP-Adresse; nur ausdrücklich zugelassene eigene Server hinzufügen. Zusätzliche Anbieter wie Telekom oder Hetzner sind mangels verifizierter, geeigneter Upload-Schnittstelle nicht fest eingebaut.
+- Panel-Cache aktualisiert.
+
 ## 0.1.81 – Integrierter Speedtest
 
 - Neuer Cockpit-Reiter **Speedtest** mit manuellem Start (Administrator), Download, Upload, HTTP-Latenz und HTTP-Jitter, Status, letzter erfolgreicher Messung und lokal gespeicherten letzten 20 erfolgreichen Tests.
