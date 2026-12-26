@@ -1,3 +1,8 @@
+## 0.1.84 – Größeres Gesundheitsdiagramm
+- Korrigiert den 24-Stunden-Verlauf der Glasfaser-Gesundheit: Diagrammhöhe 220–320 px statt der globalen 20-px-SVG-Icon-Höhe, volle verfügbare Breite und feste, gut lesbare Achsenbeschriftungen auf Desktop und Smartphone.
+- Fünf Zeit- und Wertmarken, einzelne historische Messpunkte mit Zeit und Punktzahl beim Überfahren; fehlende Werte bleiben Lücken. Keine Änderung der Messung, Bewertung oder gespeicherten Historie.
+- Panel-Cache aktualisiert.
+
 ## 0.1.83 – Glasfaser-Gesundheitsindex
 
 - Neuer Gesundheitsindex von 0 bis 100 Punkten auf der Übersichts- und Diagnoseseite; fünf Einzelbewertungen mit Begründungen und Empfehlungen, Datenabdeckung sowie Status. Drei neue Sensoren: Gesundheitsindex, Datenabdeckung und Gesundheitsstatus.

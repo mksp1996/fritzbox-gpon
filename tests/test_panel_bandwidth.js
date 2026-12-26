@@ -559,3 +559,21 @@ test("health index renders partial coverage, missing values and reasons without 
     panel._hass.states["sensor.health_index"].state="unknown";
     assert.doesNotMatch(panel.healthPanel(), /89<small>/);
 });
+
+test("health history uses a responsive full-width plot independent of the icon SVG dimensions", () => {
+    const {panel}=makePanel();
+    panel._panel.config.entities.health_index="sensor.health_index";
+    const now=Math.floor(Date.now()/1000);
+    panel._hass.states["sensor.health_index"]={state:"97",attributes:{coverage:100,category:"Sehr gut",history:[[now-600,96,55],[now,97,100],[now-100,null,0]]}};
+    const html=panel.healthPanel();
+    assert.match(html,/class="health-chart-grid"/);
+    assert.match(html,/<svg class="health-chart" role="img"/);
+    assert.match(html,/class="health-y-axis"/);
+    assert.match(html,/class="health-x-axis"/);
+    assert.equal((html.match(/<circle /g)||[]).length,2);
+    assert.match(html,/cx="[\d.]+%" cy="[\d.]+%" r="3.5"/);
+    assert.match(html,/97 Punkte/);
+    const source=fs.readFileSync(path.join(__dirname,"../custom_components/fritzbox_gpon/frontend/panel.js"),"utf8");
+    assert.match(source,/\.health-chart\{width:100%;height:clamp\(220px,27vw,320px\);/);
+    assert.match(source,/\.health-chart\{height:220px\}/);
+});

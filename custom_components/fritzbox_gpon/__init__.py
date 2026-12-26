@@ -104,7 +104,7 @@ async def _async_register_panel(hass: HomeAssistant, entry) -> None:
         frontend_url_path=PANEL_URL,
         sidebar_title=PANEL_TITLE,
         sidebar_icon=PANEL_ICON,
-        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.83",
+        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.84",
         config={
             "entities": entities,
             "device_id": device_id,
