@@ -110,6 +110,7 @@ class FritzboxGponPanel extends HTMLElement {
   this._themePreference={key,value};
   try{localStorage.setItem(key,value);}catch{}
   this.applyDisplayTheme();
+  if(this.shadowRoot?.querySelector(".shell"))this.render();
  }
  applyDisplayTheme(){
   const value=this.displayTheme(),shell=this.shadowRoot?.querySelector(".shell"),select=this.shadowRoot?.querySelector("#dashboard-theme");
@@ -320,27 +321,29 @@ historyStorageKey(key){
    '<h3>Verlauf · 24 Stunden</h3>'+graph+'<p class="monitor-note">10-Minuten-Messpunkte, grün = vollständig, orange = teilweise; keine Verbindung über fehlende Werte. Der Index ist eine Orientierung, kein offizieller GPON-Standard. Fehlende Daten werden nicht als 0 oder 100 gewertet; unter 50 % Abdeckung keine Gesamtbewertung, außer bei nachgewiesenem kritischem Glasfaserzustand.</p>');
  }
  overview(){
+ const compact=this.displayTheme()==="classic";
  const optical=["rx_power","tx_power","rx_power_min","rx_power_max","tx_power_min","tx_power_max"].map(k=>this.row(k)).join("");
  const gpon=["sfp_temperature","sfp_voltage","sfp_tx_bias_current","sfp_connector","sfp_connection_status","module_manufacturer","module_type","gpon_serial","onu_id","pon_id","ploam_status","equalization_delay","uni_type","tx_wavelength","rx_wavelength","gem_port_count","gem_ports_upstream","gem_ports_downstream","fiber_mode","best_train_state","minutes_in_showtime","fec_upstream","fec_downstream","pon_encryption_upstream","pon_encryption_downstream"].map(k=>this.row(k)).join("");
  const traffic=["traffic_download_bps","traffic_upload_bps","packets_received","packets_sent","packet_errors_received","resyncs"].map(k=>'<div class="stat"><small>'+META[k][0]+'</small><b>'+this.esc(this.val(k))+'</b></div>').join("");
- return this.healthPanel()+'<div class="metrics">'+this.tile("connection_rate_down","blue")+this.tile("connection_rate_up","green")+this.tile("rx_power","blue")+this.tile("tx_power","green")+'</div>'+
+ return (compact?this.fiberOverview(true,false):this.healthPanel())+'<div class="metrics">'+this.tile("connection_rate_down","blue")+this.tile("connection_rate_up","green")+this.tile("rx_power","blue")+this.tile("tx_power","green")+'</div>'+
  '<div class="grid"><div>'+this.section("Glasfaser-Auslastung","chart",'<h3 class="utilization-heading">Eigene Auslastung</h3>'+this.chart(["utilization_own_download_pct","utilization_own_upload_pct"])+'<div class="legend"><span><i class="legend-blue"></i> Eigener Download</span><span><i class="legend-green"></i> Eigener Upload</span></div><h3 class="utilization-heading">Gesamte Auslastung</h3>'+this.chart(["utilization_total_download_pct","utilization_total_upload_pct"])+'<div class="legend"><span><i class="legend-blue"></i> Gesamt Download</span><span><i class="legend-green"></i> Gesamt Upload</span></div>')+'</div><div>'+this.section("Verbindung","network",this.row("fiber_mode")+this.row("fiber_internet_status")+this.row("fiber_line_state")+this.row("fiber_connection_uptime")+this.row("best_train_state")+this.row("minutes_in_showtime"))+'</div></div>'+
  '<div class="grid two"><div>'+this.section("Optische Signalwerte","activity",'<div class="two">'+optical+'</div>')+'</div><div>'+this.section("GPON / SFP Informationen","cpu",'<div class="two">'+gpon+'</div>')+'</div></div>'+
- this.section("Datenverkehr & Fehler","refresh",'<div class="stats">'+traffic+'</div>')+
+ (compact?this.healthPanel():"")+this.section("Datenverkehr & Fehler","refresh",'<div class="stats">'+traffic+'</div>')+
  this.section("Verbindungsereignisse","network",this.connectionEventsPanel())+
  this.section("Intelligente Überwachung","activity",this.monitoringPanel())+
  this.section("Verfügbarkeit und Ausfallzeiten","chart",this.connectionStatisticsPanel())+this.section("Erweiterte Statistiken · letzte 24 Stunden","chart",this.metricStatistics());
  }
- fiberOverview(){
+ fiberOverview(compact=this.displayTheme()==="classic",includeRateCards=true){
+  const model=this._panel?.config?.device_name||"FRITZ!Box Fiber";
   const connection=this.entity("resyncs")?.attributes||{};
   const internetStatus=this.val("fiber_internet_status");
   const status=internetStatus!=="—"?internetStatus:(connection.fiber_connection_status||"Status unbekannt");
   const statusClass=internetStatus.trim().toLowerCase()==="aktiv"?" active":internetStatus.trim().toLowerCase()==="inaktiv"?" inactive":"";
   const details=[
-   ["Modem","FRITZ!Box 5590 Fiber"],
+   ["Modem",compact?model:"FRITZ!Box 5590 Fiber"],
    ["Modem-Software-Version",this.val("modem_software_version")],
    ["SFP-Modul",this.val("module_type")],
-   ["Hersteller",this.val("module_manufacturer")],
+   ["SFP-Hersteller",this.val("module_manufacturer")],
    ["GPON-Seriennummer",this.val("gpon_serial")],
    ["Steckverbinder",this.val("sfp_connector")],
    ["Laser-Temperatur",this.val("sfp_temperature")],
@@ -358,9 +361,19 @@ historyStorageKey(key){
   ];
   const list=items=>items.map(([label,value])=>'<div class="fiber-info-row"><span>'+this.esc(label)+'</span><b>'+this.esc(value)+'</b></div>').join("");
   const rate=(key,label,dir)=>'<div class="fiber-rate '+dir+'"><span>'+label+'</span><strong>'+this.esc(this.val(key))+'</strong></div>';
-  return '<section class="fiber-hero"><div class="fiber-flow"><div class="fiber-endpoint"><div class="fiber-house"><svg viewBox="0 0 120 100" aria-hidden="true"><path d="M12 46 60 8l48 38v43H12Z"/><rect x="34" y="48" width="52" height="27" rx="4"/><path d="M42 54h36M44 69v5m7-5v5m7-5v5m7-5v5m7-5v5"/></svg></div><b>FRITZ!Box 5590 Fiber</b><small>Glasfaser-Modem</small></div><div class="fiber-cable"><div class="fiber-rates">'+rate("connection_rate_down","← Empfang (Rx)","rx")+rate("connection_rate_up","→ Senden (Tx)","tx")+'</div><div class="fiber-line"><i></i></div><span class="fiber-status'+statusClass+'"><i></i>'+this.esc(status)+'</span></div><div class="fiber-endpoint"><div class="fiber-rack"><svg viewBox="0 0 100 110" aria-hidden="true"><rect x="12" y="5" width="76" height="100" rx="7"/><path d="M21 20h58v12H21zM21 39h58v12H21zM21 58h58v12H21zM21 77h58v12H21z"/><path d="M28 24h7m-7 19h7m-7 19h7m-7 19h7"/></svg></div><b>Glasfasernetz</b><small>'+this.esc(this.val("olt_manufacturer")!=="—"?this.val("olt_manufacturer"):"OLT / Netzbetreiber")+'</small></div></div></section>'+
-  '<div class="fiber-rate-cards">'+rate("connection_rate_down","GPON-Empfangsrate (Download)","rx")+rate("connection_rate_up","GPON-Senderate (Upload)","tx")+rate("rx_power","Optische Empfangsleistung","rx")+rate("tx_power","Optische Sendeleistung","tx")+'</div>'+
-  '<div class="fiber-detail-grid"><article class="card"><h2>'+this.icon("activity")+'Details zur FRITZ!Box</h2>'+list(details)+'</article><article class="card"><h2>'+this.icon("network")+'Informationen zur Glasfaser-Verbindung</h2><div class="fiber-connection-state'+statusClass+'"><i></i><b>'+this.esc(status)+'</b></div>'+list(network)+'<div class="fiber-direction"><div><b>← Empfangsrichtung (Rx)</b><span>Wellenlänge: '+this.esc(this.val("rx_wavelength"))+'</span><span>Empfangsleistung: '+this.esc(this.val("rx_power"))+'</span></div><div><b>→ Senderichtung (Tx)</b><span>Wellenlänge: '+this.esc(this.val("tx_wavelength"))+'</span><span>Sendeleistung: '+this.esc(this.val("tx_power"))+'</span></div></div></article></div>';
+  const hero='<section class="fiber-hero"><div class="fiber-flow"><div class="fiber-endpoint"><div class="fiber-house"><svg viewBox="0 0 120 100" aria-hidden="true"><path d="M12 46 60 8l48 38v43H12Z"/><rect x="34" y="48" width="52" height="27" rx="4"/><path d="M42 54h36M44 69v5m7-5v5m7-5v5m7-5v5m7-5v5"/></svg></div><b>'+this.esc(compact?model:"FRITZ!Box 5590 Fiber")+'</b><small>Glasfaser-Modem</small></div><div class="fiber-cable"><div class="fiber-rates">'+rate("connection_rate_down","← Empfang (Rx)","rx")+rate("connection_rate_up","→ Senden (Tx)","tx")+'</div><div class="fiber-line'+(compact?statusClass:"")+'"><i></i></div><span class="fiber-status'+statusClass+'"><i></i>'+this.esc(status)+'</span></div><div class="fiber-endpoint"><div class="fiber-rack"><svg viewBox="0 0 100 110" aria-hidden="true"><rect x="12" y="5" width="76" height="100" rx="7"/><path d="M21 20h58v12H21zM21 39h58v12H21zM21 58h58v12H21zM21 77h58v12H21z"/><path d="M28 24h7m-7 19h7m-7 19h7m-7 19h7"/></svg></div><b>Glasfasernetz</b><small>'+this.esc(this.val("olt_manufacturer")!=="—"?this.val("olt_manufacturer"):"OLT / Netzbetreiber")+'</small></div></div></section>';
+  const rateCards='<div class="fiber-rate-cards">'+rate("connection_rate_down","GPON-Empfangsrate (Download)","rx")+rate("connection_rate_up","GPON-Senderate (Upload)","tx")+rate("rx_power","Optische Empfangsleistung","rx")+rate("tx_power","Optische Sendeleistung","tx")+'</div>';
+  const direction='<div class="fiber-direction"><div><b>← Empfangsrichtung (Rx)</b><span>Wellenlänge: '+this.esc(this.val("rx_wavelength"))+'</span><span>Empfangsleistung: '+this.esc(this.val("rx_power"))+'</span></div><div><b>→ Senderichtung (Tx)</b><span>Wellenlänge: '+this.esc(this.val("tx_wavelength"))+'</span><span>Sendeleistung: '+this.esc(this.val("tx_power"))+'</span></div></div>';
+  if(compact){
+   const connectionRows=[["Verbindungsstatus",status],...network.slice(3)];
+   const operatorRows=network.slice(0,3);
+   const compactDetails='<div class="router-details">'+
+    '<article class="card router-connection"><h2>'+this.icon("network")+'Glasfaser-Verbindung</h2>'+list(connectionRows)+direction+'</article>'+
+    '<article class="card router-device"><h2>'+this.icon("activity")+'Modem und SFP</h2>'+list(details)+'</article>'+
+    '<article class="card router-operator"><h2>'+this.icon("cpu")+'OLT und Netzbetreiber</h2>'+list(operatorRows)+'</article></div>';
+   return '<div class="router-overview"><h1>Glasfaser im Überblick</h1>'+hero+compactDetails+(includeRateCards?rateCards:"")+'</div>';
+  }
+  return hero+rateCards+'<div class="fiber-detail-grid"><article class="card"><h2>'+this.icon("activity")+'Details zur FRITZ!Box</h2>'+list(details)+'</article><article class="card"><h2>'+this.icon("network")+'Informationen zur Glasfaser-Verbindung</h2><div class="fiber-connection-state'+statusClass+'"><i></i><b>'+this.esc(status)+'</b></div>'+list(network)+direction+'</article></div>';
  }
  diagnosisReport(){
   // Deliberately allowlist only fixed diagnoses and numeric summaries, never
@@ -515,9 +528,13 @@ historyStorageKey(key){
 #dashboard-theme{min-height:36px}
 }
 /* Compact router-style theme: intentionally independent visual identity. */.shell[data-theme="classic"]{--compact-surface:#fff;--compact-secondary:#eef2f4;--compact-border:#b9c9d2;--compact-nav:#e4ebef;--compact-accent:#126878;--compact-heading:#294d60;--compact-active:#d2e6e9;--compact-fg:#243f4e;background:var(--compact-secondary);color:var(--compact-fg);max-width:1700px;min-height:100vh;padding:14px 18px 24px;box-sizing:border-box}
-[data-theme="classic"] .top{background:var(--compact-surface);border:1px solid var(--compact-border);border-top:5px solid var(--compact-accent);padding:10px 12px;gap:10px}
+[data-theme="classic"] .top{background:#263e62;color:#f4f8fc;border:0;border-bottom:4px solid #53b0b1;padding:13px 15px;gap:12px;border-radius:4px}
 [data-theme="classic"] .brand{width:42px;height:42px;border-radius:4px;background:var(--compact-accent);box-shadow:none}
-[data-theme="classic"] .name{font-size:20px;color:var(--compact-heading)}
+[data-theme="classic"] .name{font-size:22px;color:#fff}
+[data-theme="classic"] .top .model,[data-theme="classic"] .top .count{color:#d8e6f4}
+[data-theme="classic"] .top .status{color:#9fe0ad!important}
+[data-theme="classic"] .top .status.waiting{color:#ffdc95!important}
+[data-theme="classic"] .top .brand{background:#38577b;border:1px solid #9bb9d2}
 [data-theme="classic"] .refresh,[data-theme="classic"] .entities-link,[data-theme="classic"] #dashboard-theme{border-radius:4px}
 [data-theme="classic"] nav{margin-top:12px;background:var(--compact-nav);border:1px solid var(--compact-border);padding:4px;gap:3px}
 [data-theme="classic"] nav button{border-radius:2px;padding:10px 12px;font-size:14px;text-align:left;color:var(--compact-fg)}
@@ -541,6 +558,28 @@ historyStorageKey(key){
 [data-theme="classic"] .row{padding:7px 2px}
 [data-theme="classic"] .diagnosis-download,[data-theme="classic"] .speedtest-start{border-radius:4px;background:var(--compact-accent)}
 [data-theme="classic"] .health-chart{width:100%;height:clamp(220px,27vw,320px)}
+[data-theme="classic"] .router-overview h1{font-size:20px;font-weight:650;margin:4px 0 12px;color:var(--compact-heading)}
+[data-theme="classic"] .router-overview .fiber-hero{margin:0 0 12px;padding:14px 18px}
+[data-theme="classic"] .router-overview .fiber-flow{grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);gap:12px;min-height:145px}
+[data-theme="classic"] .router-overview .fiber-endpoint{min-width:0;overflow-wrap:anywhere}
+[data-theme="classic"] .router-overview .fiber-rates{min-width:0}
+[data-theme="classic"] .router-overview .fiber-rate strong{overflow-wrap:anywhere;white-space:normal}
+[data-theme="classic"] .router-overview .fiber-house,[data-theme="classic"] .router-overview .fiber-rack{max-width:100%}
+[data-theme="classic"] .router-overview .fiber-line{--line-color:#8997a2;--line-halo:#8997a225}
+[data-theme="classic"] .router-overview .fiber-line.active{--line-color:#218d59;--line-halo:#218d5925}
+[data-theme="classic"] .router-overview .fiber-line.inactive{--line-color:#c24141;--line-halo:#c2414125}
+[data-theme="classic"] .router-overview .fiber-line:before{background:var(--line-color);box-shadow:0 0 0 3px var(--line-halo)}
+[data-theme="classic"] .router-overview .fiber-line i{border-color:var(--line-color);box-shadow:none;background:var(--compact-surface)}
+[data-theme="classic"] .router-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px;align-items:start}
+[data-theme="classic"] .router-details .card{padding:0 12px 12px;overflow:hidden}
+[data-theme="classic"] .router-details h2{margin:0 -12px 5px;padding:12px;background:var(--compact-nav);border-left:4px solid var(--compact-accent);font-size:15px}
+[data-theme="classic"] .router-details .fiber-info-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:7px 0;font-size:13px}
+[data-theme="classic"] .router-details .fiber-info-row>*{min-width:0;overflow-wrap:anywhere;white-space:normal}
+[data-theme="classic"] .router-details .fiber-direction{grid-template-columns:minmax(0,1fr);gap:10px}
+[data-theme="classic"] .router-overview .fiber-rate-cards>.fiber-rate{border-radius:4px;box-shadow:none;border-color:var(--compact-border);background:var(--compact-surface)}
+@media(max-width:850px){[data-theme="classic"] .router-overview .fiber-flow{grid-template-columns:minmax(0,1fr);gap:10px}
+}
+
 @media(min-width:1360px){.shell[data-theme="classic"]{display:grid;grid-template-columns:178px minmax(0,1fr);grid-template-rows:auto 1fr;gap:12px;align-items:start}
 [data-theme="classic"] .top{grid-column:1/-1}
 [data-theme="classic"] nav{grid-column:1;grid-row:2;flex-direction:column;margin:0;padding:5px;overflow:visible}

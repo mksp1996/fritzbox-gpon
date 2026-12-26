@@ -1,3 +1,11 @@
+## 0.1.86 – Verbindungsorientiertes Router-Design
+
+- Überarbeitet die Ansicht **Router kompakt** mit eigenständiger dunkelblauer Kopfleiste, Verbindungsgrafik am Anfang der Übersicht und getrennten Bereichen für Glasfaser-Verbindung, Modem/SFP und OLT/Netzbetreiber.
+- Gesundheitsindex samt Verlauf und bisherige Messwerte bleiben in der Übersicht weiter unten sowie im Diagnose-Reiter erhalten. Internet-Tarif, IP-Adressen und DNS bleiben ausschließlich im Internet-Reiter.
+- Das gewählte Design bleibt gespeichert; der laufende Reiter bleibt beim Wechsel geöffnet. Die Standardansicht Modern behält ihre Anordnung.
+- Verbindungsdiagramm färbt die Leitung in Router kompakt nur bei explizit aktivem Glasfaserstatus grün, bei inaktivem Status rot, sonst neutral.
+- Panel-Cache aktualisiert.
+
 ## 0.1.85 – Umschaltbares Dashboard-Design
 
 - Design-Auswahl oben im Cockpit: **Modern** (bisherige Standardansicht) und **Router kompakt** (eigenständige, an Router-Oberflächen angelehnte Darstellung mit klaren Konturen, kompakteren Karten und seitlicher Navigation auf breiten Bildschirmen).

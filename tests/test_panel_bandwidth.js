@@ -641,3 +641,69 @@ test("appearance remains usable when browser storage is unavailable", () => {
     panel.render();
     assert.equal(shadow.querySelector(".shell").getAttribute("data-theme"),"classic");
 });
+
+test("compact overview starts with fiber topology, separates OLT and SFP, and preserves health history", () => {
+    const shadow=new ShadowFixture();
+    const {panel}=makePanel(shadow);
+    panel._panel.config.device_name="Test Fiber <Modem>";
+    for(const [key,value] of Object.entries({
+        fiber_internet_status:"aktiv",module_manufacturer:"SFP Example",olt_manufacturer:"OLT Example",
+        olt_version:"10",pon_id:"test-pon",ipv4_address:"192.0.2.10"
+    })){
+        const id="sensor.test_"+key;
+        panel._panel.config.entities[key]=id;
+        panel._hass.states[id]={state:value,attributes:{}};
+    }
+    const now=Math.floor(Date.now()/1000);
+    panel._panel.config.entities.health_index="sensor.health_index";
+    panel._hass.states["sensor.health_index"]={state:"97",attributes:{coverage:100,category:"Sehr gut",history:[[now,97,100]]}};
+    panel.render();
+    const body=shadow.querySelector("main.detail");
+    const modern=body.innerHTML;
+    assert.ok(modern.indexOf("Glasfaser-Gesundheit")<modern.indexOf("data-metric="));
+    assert.doesNotMatch(modern,/class="router-overview"/);
+    const select=shadow.querySelector("#dashboard-theme");
+    select.value="classic";
+    select.emit("change");
+    const compact=body.innerHTML;
+    assert.ok(compact.indexOf('class="fiber-hero"')<compact.indexOf("Glasfaser-Gesundheit"));
+    assert.match(compact,/class="fiber-line active"/);
+    assert.match(compact,/Test Fiber &lt;Modem&gt;/);
+    const device=compact.match(/class="card router-device">([\s\S]*?)<\/article>/)[1];
+    const operator=compact.match(/class="card router-operator">([\s\S]*?)<\/article>/)[1];
+    assert.match(device,/SFP Example/);
+    assert.doesNotMatch(device,/OLT Example/);
+    assert.match(operator,/OLT Example/);
+    assert.match(operator,/Versionsnummer.*10/);
+    assert.match(operator,/test-pon/);
+    assert.doesNotMatch(operator,/SFP Example/);
+    assert.match(compact,/class="health-chart"/);
+    assert.match(compact,/data-metric="rx_power"/);
+    assert.doesNotMatch(compact,/192\.0\.2\.10|Internet-Bandbreite/);
+    panel._hass.states["sensor.test_fiber_internet_status"].state="inaktiv";
+    panel.render();
+    assert.match(body.innerHTML,/class="fiber-line inactive"/);
+    panel._hass.states["sensor.test_fiber_internet_status"].state="unknown";
+    panel.render();
+    assert.match(body.innerHTML,/class="fiber-line"/);
+    assert.doesNotMatch(body.innerHTML,/class="fiber-line active"/);
+    select.value="modern";
+    select.emit("change");
+    assert.doesNotMatch(body.innerHTML,/class="router-overview"/);
+    assert.equal(shadow.mounts,1);
+});
+
+test("compact fiber tab retains rate cards, modern layout and other tabs are not replaced", () => {
+    const {panel}=makePanel(new ShadowFixture());
+    panel.render();
+    const modern=panel.fiberOverview();
+    assert.match(modern,/class="fiber-detail-grid"/);
+    panel.setDisplayTheme("classic");
+    assert.match(panel.fiberOverview(),/class="router-details"/);
+    assert.match(panel.fiberOverview(),/GPON-Empfangsrate/);
+    assert.match(panel.fiberOverview(),/Optische Sendeleistung/);
+    assert.match(panel.internetOverview(),/Internet-Bandbreite/);
+    assert.match(panel.diagnosisOverview(),/Glasfaser-Gesundheit/);
+    panel.setDisplayTheme("modern");
+    assert.equal(panel.fiberOverview(),modern);
+});
