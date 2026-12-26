@@ -174,8 +174,8 @@ class ShadowFixture {
     set innerHTML(markup) {
         this.mounts++;
         this.elements = {};
-        for (const selector of [".shell", "nav", ".model", ".status", ".count", ".refresh", ".entities-link", ".menu-toggle", "main.detail", ".metric-modal-slot"]) {
-            const exists = selector.startsWith(".") || selector.includes(".")
+        for (const selector of [".shell", "nav", ".model", ".status", ".count", ".refresh", ".entities-link", ".menu-toggle", "#dashboard-theme", "main.detail", ".metric-modal-slot"]) {
+            const exists = selector.startsWith("#") ? markup.includes('id="' + selector.slice(1) + '"') : selector.startsWith(".") || selector.includes(".")
                 ? markup.includes('class="' + selector.split(".").pop() + '"')
                 : markup.includes("<" + selector);
             if (exists) this.elements[selector] = new ElementFixture();
@@ -576,4 +576,68 @@ test("health history uses a responsive full-width plot independent of the icon S
     const source=fs.readFileSync(path.join(__dirname,"../custom_components/fritzbox_gpon/frontend/panel.js"),"utf8");
     assert.match(source,/\.health-chart\{width:100%;height:clamp\(220px,27vw,320px\);/);
     assert.match(source,/\.health-chart\{height:220px\}/);
+});
+
+test("appearance switches in place and preserves navigation, metric history and selected tab", () => {
+    const shadow=new ShadowFixture();
+    const {panel,storage}=makePanel(shadow);
+    panel._hass.user={id:"user1"};
+    panel._panel.config.entry_id="entry1";
+    panel.render();
+    const shell=shadow.querySelector(".shell"),nav=shadow.querySelector("nav"),select=shadow.querySelector("#dashboard-theme");
+    assert.equal(shell.getAttribute("data-theme"),"modern");
+    assert.equal(select.value,"modern");
+    shadow.tabs.find(t=>t.dataset.tab==="internet").emit("click");
+    const html=shadow.querySelector("main.detail").innerHTML;
+    select.value="classic";
+    select.emit("change");
+    assert.equal(shell.getAttribute("data-theme"),"classic");
+    assert.equal(storage.get(panel.themeStorageKey()),"classic");
+    assert.equal(panel.tab,"internet");
+    assert.equal(shadow.querySelector("main.detail").innerHTML,html);
+    assert.equal(shadow.querySelector("nav"),nav);
+    assert.equal(shadow.mounts,1);
+    panel.hass=panel._hass;
+    assert.equal(select.value,"classic");
+    assert.equal(shadow.mounts,1);
+    select.value="modern";
+    select.emit("change");
+    assert.equal(shell.getAttribute("data-theme"),"modern");
+    assert.equal(storage.get(panel.themeStorageKey()),"modern");
+});
+
+test("appearance persists across new panel instances and separates user and integration", () => {
+    const {panel,storage}=makePanel(new ShadowFixture());
+    panel._panel.config.entry_id="entry1";
+    panel._hass.user={id:"user1"};
+    panel.setDisplayTheme("classic");
+    const savedKey=panel.themeStorageKey();
+    assert.equal(storage.get(savedKey),"classic");
+    const reloaded=new panel.constructor();
+    reloaded._panel=panel._panel;
+    reloaded._hass=panel._hass;
+    assert.equal(reloaded.displayTheme(),"classic");
+    reloaded._hass={...panel._hass,user:{id:"user2"}};
+    assert.equal(reloaded.displayTheme(),"modern");
+    reloaded._hass=panel._hass;
+    reloaded._panel={config:{entry_id:"entry2"}};
+    assert.equal(reloaded.displayTheme(),"modern");
+    reloaded._panel=panel._panel;
+    storage.set(savedKey,"invalid");
+    assert.equal(reloaded.displayTheme(),"modern");
+    reloaded.setDisplayTheme("invalid");
+    assert.equal(storage.get(savedKey),"modern");
+});
+
+test("appearance remains usable when browser storage is unavailable", () => {
+    const shadow=new ShadowFixture();
+    const {panel,storage}=makePanel(shadow);
+    storage.get=()=>{throw new Error("blocked");};
+    storage.set=()=>{throw new Error("blocked");};
+    panel.render();
+    assert.equal(panel.displayTheme(),"modern");
+    panel.setDisplayTheme("classic");
+    assert.equal(panel.displayTheme(),"classic");
+    panel.render();
+    assert.equal(shadow.querySelector(".shell").getAttribute("data-theme"),"classic");
 });

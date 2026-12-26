@@ -93,6 +93,29 @@ class FritzboxGponPanel extends HTMLElement {
  set hass(v){this._hass=v;this.recordMetricHistory();if(this.shadowRoot?.activeElement?.id==="chart-range"||this.shadowRoot?.activeElement?.id==="metric-range")return;this.render();}
  set panel(v){this._panel=v;this.render();}
  set narrow(v){this._narrow=v;this.render();}
+ // Appearance is a presentation preference, independent of measurements and HA options.
+ themeStorageKey(){
+  return "fritzbox-gpon-cockpit-theme:"+JSON.stringify([this._hass?.user?.id||"",this._panel?.config?.entry_id||""]);
+ }
+ displayTheme(){
+  const key=this.themeStorageKey();
+  if(this._themePreference?.key===key)return this._themePreference.value;
+  let value;
+  try{value=localStorage.getItem(key);}catch{}
+  return value==="classic"?"classic":"modern";
+ }
+ setDisplayTheme(value){
+  const key=this.themeStorageKey();
+  value=value==="classic"?"classic":"modern";
+  this._themePreference={key,value};
+  try{localStorage.setItem(key,value);}catch{}
+  this.applyDisplayTheme();
+ }
+ applyDisplayTheme(){
+  const value=this.displayTheme(),shell=this.shadowRoot?.querySelector(".shell"),select=this.shadowRoot?.querySelector("#dashboard-theme");
+  if(shell&&shell.getAttribute("data-theme")!==value)shell.setAttribute("data-theme",value);
+  if(select&&select.value!==value)select.value=value;
+ }
  icon(n){return '<svg viewBox="0 0 24 24" aria-hidden="true">'+(ICONS[n]||ICONS.activity)+'</svg>';}
  entity(k){const id=this._panel&&this._panel.config&&this._panel.config.entities&&this._panel.config.entities[k];return id&&this._hass&&this._hass.states[id];}
  val(k){const s=this.entity(k);if(!s||s.state==="unknown"||s.state==="unavailable")return "—";if(k.endsWith("_connected_since")){const d=new Date(s.state);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat("de-DE",{dateStyle:"short",timeStyle:"short"}).format(d):"—";}const n=Number(s.state),u=s.attributes.unit_of_measurement||"";if(!Number.isFinite(n))return s.state;
@@ -481,14 +504,70 @@ historyStorageKey(key){
  '@media(max-width:760px){.card .two{grid-template-columns:minmax(0,1fr)}.row,.fiber-info-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:baseline;gap:8px}.row span,.fiber-info-row span{min-width:0;overflow-wrap:break-word}.row b,.fiber-info-row b{min-width:0;word-break:normal;overflow-wrap:break-word;white-space:normal}}'+
  '.speedtest-history-row b{overflow-wrap:anywhere}#speedtest-server{max-width:60%;min-width:0;padding:8px;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color,#d7e0e8);border-radius:8px}.speedtest-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.speedtest-grid .row{gap:8px}.speedtest-grid .row b{white-space:normal;overflow-wrap:anywhere;text-align:right}.speedtest-start{background:#0877d9;color:#fff;border:0;border-radius:10px;padding:12px 16px;font:inherit;font-weight:650;cursor:pointer}.speedtest-start:disabled{opacity:.55;cursor:default}.speedtest-start:focus-visible{outline:2px solid #168be0;outline-offset:3px}.speedtest-history-row{display:grid;grid-template-columns:1.4fr repeat(4,minmax(0,1fr));gap:8px;padding:12px 0;border-bottom:1px solid var(--divider-color,#d7e0e8);font-size:13px;overflow-wrap:anywhere}@media(max-width:660px){.speedtest-grid{grid-template-columns:1fr}.speedtest-history-row{grid-template-columns:repeat(2,minmax(0,1fr))}.speedtest-history-row b{grid-column:1/-1}}'+
  '.health-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:20px;align-items:start}.health-summary{padding:10px 0}.health-score{font-size:clamp(34px,5vw,56px);font-weight:750;line-height:1.2;font-variant-numeric:tabular-nums}.health-score small{font-size:15px;font-weight:500;white-space:nowrap}.health-parts{display:grid;gap:12px;min-width:0}.health-part .row{gap:10px;align-items:baseline}.health-part .row b{white-space:nowrap}.health-part small{display:block;opacity:.8;margin-top:5px;line-height:1.4;overflow-wrap:anywhere}.health-track{height:7px;border-radius:8px;background:rgba(127,127,127,.2);overflow:hidden}.health-fill{height:100%;border-radius:8px}.health-chart-grid{display:grid;grid-template-columns:32px minmax(0,1fr);grid-template-rows:auto auto;column-gap:8px;row-gap:6px;min-width:0;margin:12px 0}.health-y-axis{position:relative;font-size:12px;line-height:1;color:var(--secondary-text-color,#53677f);font-variant-numeric:tabular-nums}.health-y-axis span{position:absolute;right:0;transform:translateY(-50%)}.health-chart{width:100%;height:clamp(220px,27vw,320px);max-width:none;max-height:none;min-width:0;display:block;margin:0;fill:none;stroke:none;overflow:visible}.health-x-axis{grid-column:2;display:flex;justify-content:space-between;gap:4px;font-size:12px;color:var(--secondary-text-color,#53677f);font-variant-numeric:tabular-nums;white-space:nowrap}@media(max-width:480px){.health-chart-grid{grid-template-columns:24px minmax(0,1fr);column-gap:6px}.health-x-axis{font-size:10px}.health-chart{height:220px}}@media(max-width:710px){.health-layout{grid-template-columns:1fr;gap:12px}}'+
- '</style><div class="shell"><header class="top"><button class="menu-toggle" title="Seitenleiste öffnen" aria-label="Seitenleiste öffnen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><div class="brand">'+this.icon("activity")+'</div><div><div class="name">FRITZ!Box GPON</div><div class="model"></div></div><div class="status"></div><div class="count"></div><a class="entities-link" hidden title="Gerät mit Sensoren und Aktivität in Home Assistant öffnen" aria-label="Gerät mit Sensoren und Aktivität in Home Assistant öffnen">'+this.icon("entities")+'<span>Sensoren</span></a><button class="refresh" title="Aktualisieren">'+this.icon("refresh")+'</button></header><nav aria-label="Cockpit-Navigation">'+tabs.map(t=>'<button type="button" data-tab="'+t[0]+'">'+this.icon(t[2])+t[1]+'</button>').join("")+'</nav><main class="detail"></main><div class="metric-modal-slot"></div></div>';
+ `
+.dashboard-theme{display:inline-flex;align-items:center;gap:6px;flex:none;font-size:13px;font-weight:600;color:inherit;white-space:nowrap}
+#dashboard-theme{font:inherit;min-height:40px;padding:7px 8px;max-width:100%;border:1px solid #c9d5df;border-radius:8px;color:#34465c;background:#fff;cursor:pointer}
+#dashboard-theme:focus-visible{outline:2px solid #168be0;outline-offset:2px}
+.top{flex-wrap:wrap}
+@media(prefers-color-scheme:dark){#dashboard-theme{background:#293847;color:#e5edf5;border-color:#46596c}
+}
+@media(max-width:600px){.dashboard-theme{margin-right:auto;white-space:normal}
+#dashboard-theme{min-height:36px}
+}
+/* Compact router-style theme: intentionally independent visual identity. */.shell[data-theme="classic"]{--compact-surface:#fff;--compact-secondary:#eef2f4;--compact-border:#b9c9d2;--compact-nav:#e4ebef;--compact-accent:#126878;--compact-heading:#294d60;--compact-active:#d2e6e9;--compact-fg:#243f4e;background:var(--compact-secondary);color:var(--compact-fg);max-width:1700px;min-height:100vh;padding:14px 18px 24px;box-sizing:border-box}
+[data-theme="classic"] .top{background:var(--compact-surface);border:1px solid var(--compact-border);border-top:5px solid var(--compact-accent);padding:10px 12px;gap:10px}
+[data-theme="classic"] .brand{width:42px;height:42px;border-radius:4px;background:var(--compact-accent);box-shadow:none}
+[data-theme="classic"] .name{font-size:20px;color:var(--compact-heading)}
+[data-theme="classic"] .refresh,[data-theme="classic"] .entities-link,[data-theme="classic"] #dashboard-theme{border-radius:4px}
+[data-theme="classic"] nav{margin-top:12px;background:var(--compact-nav);border:1px solid var(--compact-border);padding:4px;gap:3px}
+[data-theme="classic"] nav button{border-radius:2px;padding:10px 12px;font-size:14px;text-align:left;color:var(--compact-fg)}
+[data-theme="classic"] nav button:hover{background:var(--compact-active)}
+[data-theme="classic"] nav button.active{background:var(--compact-active);color:var(--compact-heading);box-shadow:inset 0 -3px var(--compact-accent)}
+[data-theme="classic"] nav button:focus-visible{outline:2px solid var(--compact-accent);outline-offset:-2px}
+[data-theme="classic"] .detail{min-width:0;margin-top:12px}
+[data-theme="classic"] .card,[data-theme="classic"] .metric,[data-theme="classic"] .fiber-hero,[data-theme="classic"] .history-modal{border-radius:4px;box-shadow:none;border-color:var(--compact-border);background:var(--compact-surface)}
+[data-theme="classic"] .card{padding:14px 16px}
+[data-theme="classic"] h2{color:var(--compact-heading);font-size:16px}
+[data-theme="classic"] .card h2,[data-theme="classic"] .bandwidth-summary h2{border-bottom:1px solid var(--compact-border);padding-bottom:9px}
+[data-theme="classic"] .metric{min-height:78px;padding:10px 12px;gap:9px}
+[data-theme="classic"] .metric:hover{transform:none;box-shadow:inset 0 0 0 1px var(--compact-accent)}
+[data-theme="classic"] .mi{border-radius:4px}
+[data-theme="classic"] .metric>div{min-width:0}
+[data-theme="classic"] .metric strong{font-size:19px;white-space:normal;overflow-wrap:anywhere}
+[data-theme="classic"] .metric small{margin-bottom:4px}
+[data-theme="classic"] .metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px;margin:12px 0}
+[data-theme="classic"] .grid,[data-theme="classic"] .stats-grid,[data-theme="classic"] .usage-grid{gap:8px}
+[data-theme="classic"] .stat-card{border-radius:3px;background:var(--compact-secondary);border-color:var(--compact-border)}
+[data-theme="classic"] .row{padding:7px 2px}
+[data-theme="classic"] .diagnosis-download,[data-theme="classic"] .speedtest-start{border-radius:4px;background:var(--compact-accent)}
+[data-theme="classic"] .health-chart{width:100%;height:clamp(220px,27vw,320px)}
+@media(min-width:1360px){.shell[data-theme="classic"]{display:grid;grid-template-columns:178px minmax(0,1fr);grid-template-rows:auto 1fr;gap:12px;align-items:start}
+[data-theme="classic"] .top{grid-column:1/-1}
+[data-theme="classic"] nav{grid-column:1;grid-row:2;flex-direction:column;margin:0;padding:5px;overflow:visible}
+[data-theme="classic"] nav button.active{box-shadow:inset 3px 0 var(--compact-accent)}
+[data-theme="classic"] .detail{grid-column:2;grid-row:2;margin:0}
+[data-theme="classic"] .metric-modal-slot{grid-column:1/-1;height:0}
+[data-theme="classic"] .grid,[data-theme="classic"] .grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-theme="classic"] .grid>*{min-width:0}
+}
+@media(max-width:760px){.shell[data-theme="classic"]{padding:8px}
+[data-theme="classic"] .card{padding:12px}
+[data-theme="classic"] .top{padding:8px}
+}
+@media(prefers-color-scheme:dark){.shell[data-theme="classic"]{--compact-surface:#1d2b33;--compact-secondary:#152129;--compact-border:#475e69;--compact-nav:#22353e;--compact-accent:#236f7e;--compact-heading:#b5dce2;--compact-active:#30535d;--compact-fg:#e5edf5}
+}
+
+`+
+ '</style><div class="shell"><header class="top"><button class="menu-toggle" title="Seitenleiste öffnen" aria-label="Seitenleiste öffnen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><div class="brand">'+this.icon("activity")+'</div><div><div class="name">FRITZ!Box GPON</div><div class="model"></div></div><div class="status"></div><div class="count"></div><label class="dashboard-theme" for="dashboard-theme">Design <select id="dashboard-theme"><option value="modern">Modern</option><option value="classic">Router kompakt</option></select></label><a class="entities-link" hidden title="Gerät mit Sensoren und Aktivität in Home Assistant öffnen" aria-label="Gerät mit Sensoren und Aktivität in Home Assistant öffnen">'+this.icon("entities")+'<span>Sensoren</span></a><button class="refresh" title="Aktualisieren">'+this.icon("refresh")+'</button></header><nav aria-label="Cockpit-Navigation">'+tabs.map(t=>'<button type="button" data-tab="'+t[0]+'">'+this.icon(t[2])+t[1]+'</button>').join("")+'</nav><main class="detail"></main><div class="metric-modal-slot"></div></div>';
  this.shadowRoot.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{this.tab=b.dataset.tab;this.activeMetric=null;this.render();}));
+ this.shadowRoot.querySelector("#dashboard-theme").addEventListener("change",e=>this.setDisplayTheme(e.target.value));
  this.shadowRoot.querySelector(".menu-toggle").addEventListener("click",()=>{this.dispatchEvent(new CustomEvent("hass-toggle-menu",{bubbles:true,composed:true}));});
  this.shadowRoot.querySelector(".refresh").addEventListener("click",()=>{
   const entityIds=Object.values(this._panel?.config?.entities||{});
   if(entityIds.length)this._hass.callService("homeassistant","update_entity",{entity_id:entityIds});
  });
  }
+ this.applyDisplayTheme();
  const setText=(selector,value)=>{
   const element=this.shadowRoot.querySelector(selector);
   if(element.textContent!==value)element.textContent=value;

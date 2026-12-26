@@ -1,3 +1,10 @@
+## 0.1.85 – Umschaltbares Dashboard-Design
+
+- Design-Auswahl oben im Cockpit: **Modern** (bisherige Standardansicht) und **Router kompakt** (eigenständige, an Router-Oberflächen angelehnte Darstellung mit klaren Konturen, kompakteren Karten und seitlicher Navigation auf breiten Bildschirmen).
+- Sofortiger Wechsel ohne Neuladen. Die Auswahl wird lokal je Browser, Home-Assistant-Benutzer und Integrationsinstanz gespeichert; kein geräteübergreifender Abgleich. Bei nicht verfügbarem Browserspeicher gilt der Wechsel bis zum Neuladen.
+- Alle Reiter, Sensoren, Diagramme und Bedienelemente bleiben unverändert nutzbar; keine zusätzlichen Router-Abfragen. Beide Designs unterstützen schmale Bildschirme und den dunklen Systemmodus.
+- Panel-Cache aktualisiert.
+
 ## 0.1.84 – Größeres Gesundheitsdiagramm
 - Korrigiert den 24-Stunden-Verlauf der Glasfaser-Gesundheit: Diagrammhöhe 220–320 px statt der globalen 20-px-SVG-Icon-Höhe, volle verfügbare Breite und feste, gut lesbare Achsenbeschriftungen auf Desktop und Smartphone.
 - Fünf Zeit- und Wertmarken, einzelne historische Messpunkte mit Zeit und Punktzahl beim Überfahren; fehlende Werte bleiben Lücken. Keine Änderung der Messung, Bewertung oder gespeicherten Historie.
