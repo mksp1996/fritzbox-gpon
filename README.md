@@ -25,6 +25,7 @@ Der eigene Projektcode und die eigene Dokumentation stehen unter der [MIT-Lizenz
 - Automatische HACS- und Hassfest-Validierung ohne ignorierte Prüfungen.
 - Integrationsmetadaten um Maintainer, Issue-Tracker, Netzwerk-Kategorie und lokale Konnektivität ergänzt.
 - README um Projektbeschreibung und direkten Installationslink erweitert; MIT-Lizenz für den eigenen Projektcode ergänzt.
+- Hassfest-Konformität: HTTP-Abhängigkeit, ICMP-Mindestversion statt festem Pin, explizite Config-Entry-Konfiguration und 256 × 256 px Integrationssymbol.
 - Panel-Cache aktualisiert. Keine Änderung der Sensoren, Messungen oder Dashboard-Funktionen.
 - Katalogaufnahme noch nicht bestätigt.
 

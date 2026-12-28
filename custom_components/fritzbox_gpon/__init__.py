@@ -10,7 +10,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.components.lovelace.dashboard import DashboardsCollection
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er
 from homeassistant.helpers.service import async_register_admin_service
 
 from .const import DOMAIN, PLATFORMS
@@ -20,6 +20,8 @@ from .speedtest_coordinator import SpeedtestCoordinator
 from .diagnosis_coordinator import DiagnosisCoordinator
 from .health_coordinator import HealthCoordinator
 from .panel_device import select_panel_device_id
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 _LOGGER = logging.getLogger(__name__)
 LEGACY_DASHBOARD_URL = "fritzbox-gpon"
