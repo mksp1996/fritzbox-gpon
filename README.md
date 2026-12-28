@@ -1,3 +1,33 @@
+# FRITZ!Box GPON
+
+Eigenständige, inoffizielle Home-Assistant-Integration zur Überwachung der Glasfaser-Verbindung einer FRITZ!Box Fiber. Getestet mit der FRITZ!Box 5590 Fiber (GPON). Die Integration ergänzt vorhandene FRITZ!Box-Integrationen um GPON-spezifische Daten und ersetzt keine Core-Integration.
+
+[![FRITZ!Box GPON in HACS oder Marketplace öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mksp1996&repository=fritzbox-gpon&category=integration)
+
+## Funktionen
+
+- Optische RX-/TX-Signalwerte, Grenzwerte, GPON-/SFP- und OLT-Informationen
+- Verbindungsstatus, Auslastung, Datenverkehr, Fehler- und Verbindungsstatistik
+- Internet-Bandbreite, IP- und DNS-Informationen im separaten Internet-Reiter
+- Eigenes Cockpit mit Verlauf, Gesundheitsindex, Diagnose und zwei Designs
+- Optionaler Speedtest und optionale Störungsberichte; zusätzliche Netzabfragen sind konfigurierbar
+
+[Installation](#installation) · [Fehler melden](https://github.com/mksp1996/fritzbox-gpon/issues)
+
+**Datenschutz:** Die Router-Abfragen erfolgen lokal. Optionale ICMP- und Speedtest-Messungen kontaktieren konfigurierte Messziele; ein Störungsversand ist nur mit explizit konfiguriertem Home-Assistant-Skript möglich. Bitte keine unbereinigten Supportdaten, Zugangsdaten, IP-Adressen oder Sitzungs-IDs in öffentliche Issues kopieren.
+
+## Lizenz und Marken
+
+Der eigene Projektcode und die eigene Dokumentation stehen unter der [MIT-Lizenz](LICENSE). Marken, Logos und Inhalte Dritter, insbesondere AVM-/FRITZ!-Marken und -Grafiken, sind davon nicht erfasst; ihre Rechte verbleiben bei den jeweiligen Rechteinhabern. Diese Integration ist ein unabhängiges Community-Projekt und steht nicht in offizieller Verbindung zu AVM oder Home Assistant.
+
+## 0.1.87 – Vorbereitung für HACS / Marketplace
+
+- Automatische HACS- und Hassfest-Validierung ohne ignorierte Prüfungen.
+- Integrationsmetadaten um Maintainer, Issue-Tracker, Netzwerk-Kategorie und lokale Konnektivität ergänzt.
+- README um Projektbeschreibung und direkten Installationslink erweitert; MIT-Lizenz für den eigenen Projektcode ergänzt.
+- Panel-Cache aktualisiert. Keine Änderung der Sensoren, Messungen oder Dashboard-Funktionen.
+- Katalogaufnahme noch nicht bestätigt.
+
 ## 0.1.86 – Verbindungsorientiertes Router-Design
 
 - Überarbeitet die Ansicht **Router kompakt** mit eigenständiger dunkelblauer Kopfleiste, Verbindungsgrafik am Anfang der Übersicht und getrennten Bereichen für Glasfaser-Verbindung, Modem/SFP und OLT/Netzbetreiber.
@@ -195,7 +225,7 @@
 
 
 ## Installation
-1. Installiere **FRITZ!Box GPON** über HACS.
+1. Öffne [FRITZ!Box GPON in HACS / Marketplace](https://my.home-assistant.io/redirect/hacs_repository/?owner=mksp1996&repository=fritzbox-gpon&category=integration). Solange die Integration noch nicht im Katalog gelistet ist, füge sie als benutzerdefiniertes Repository der Kategorie „Integration“ hinzu und installiere sie.
 2. Starte Home Assistant neu.
 3. Füge **FRITZ!Box GPON** unter Einstellungen → Geräte & Dienste hinzu. Verwende einen FRITZ!Box-Benutzer mit Zugriff auf die Weboberfläche und TR-064.
 

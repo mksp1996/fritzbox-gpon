@@ -1,15 +1,25 @@
 {
   "domain": "fritzbox_gpon",
   "name": "FRITZ!Box GPON",
-  "version": "0.1.86",
-  "documentation": "https://github.com/mksp1996/fritzbox-gpon",
+  "categories": [
+    "computers_network.routers_network"
+  ],
+  "codeowners": [
+    "@mksp1996"
+  ],
   "config_flow": true,
-  "iot_class": "local_polling",
+  "connectivity": [
+    "network"
+  ],
   "dependencies": [
     "panel_custom",
     "lovelace"
   ],
+  "documentation": "https://github.com/mksp1996/fritzbox-gpon",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/mksp1996/fritzbox-gpon/issues",
   "requirements": [
     "icmplib==3.0.4"
-  ]
+  ],
+  "version": "0.1.87"
 }
