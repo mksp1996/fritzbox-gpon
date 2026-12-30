@@ -15,7 +15,12 @@ Version 0.1.7 liest `http://<fritzbox>/api/v0/monitor/segment/0`, den internen E
 
 Der Endpunkt ist intern und undokumentiert; AVM kann ihn ändern. Die Integration verwendet die Web-Login-Challenge-Response, um eine temporäre SID zu erhalten, und sendet diese als `Authorization: AVM-SID ...`. Wenn die Webanmeldung ausschließlich HTTPS verwendet oder sich Endpunkt/Authentifizierung ändern, können die Auslastungssensoren nicht verfügbar sein; die bestehenden TR-064-Sensoren funktionieren unabhängig davon weiter.
 
+## Fehler melden
+
+Nutze die [GitHub-Formulare](https://github.com/mksp1996/fritzbox-gpon/issues/new/choose) für Fehlerberichte und Verbesserungsvorschläge. Bitte nur bereinigte Protokolle veröffentlichen; keine Zugangsdaten, IP-Adressen, Sitzungs-IDs oder Seriennummern.
+
 ## Versionshinweise
+- **0.1.91:** Automatische Python- und JavaScript-Regressionstests zusätzlich zu HACS und Hassfest; GitHub-Formulare für Fehlerberichte und Verbesserungsvorschläge. Keine Änderung der Messungen.
 - **0.1.8:** Ergänzt aussagekräftige Warnmeldungen bei Fehlern beim Login bzw. Abruf der internen Glasfaser-Monitor-API.
 - **0.1.9:** Korrigiert die FRITZ!OS-Webanmeldung. Für PBKDF2 wird der von AVM dokumentierte Response-Wert `salt2$hash2` verwendet; der Legacy-Fallback nutzt MD5 statt SHA-256.
 - **0.1.10:** Korrigiert die Einheitenanzeige der Glasfaser-Verbindungsraten auf Gbit/s (2,5 Gbit/s Download und 1,25 Gbit/s Upload).

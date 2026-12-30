@@ -1,0 +1,32 @@
+name: Feature request / Verbesserungsvorschlag
+description: Suggest a new sensor, dashboard option or other improvement.
+title: "[Feature]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English and German are welcome. Please check existing issues before submitting.
+        Do not share credentials, IP addresses, device identifiers or unredacted support data.
+  - type: textarea
+    id: use_case
+    attributes:
+      label: Use case
+      description: What problem would this improvement solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed improvement
+      description: Describe the sensor, behavior or dashboard feature you would like to see.
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: FRITZ!Box model and FRITZ!OS version (optional)
+  - type: textarea
+    id: details
+    attributes:
+      label: Additional context (optional)
+      description: Include only anonymized examples or references to documentation.

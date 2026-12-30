@@ -18,9 +18,32 @@ Eigenständige, inoffizielle Home-Assistant-Integration zur Überwachung der Gla
 
 **Datenschutz:** Die Router-Abfragen erfolgen lokal. Optionale ICMP- und Speedtest-Messungen kontaktieren konfigurierte Messziele; ein Störungsversand ist nur mit explizit konfiguriertem Home-Assistant-Skript möglich. Bitte keine unbereinigten Supportdaten, Zugangsdaten, IP-Adressen oder Sitzungs-IDs in öffentliche Issues kopieren.
 
+## Mitwirken und testen
+
+- [Fehler melden oder Verbesserung vorschlagen](https://github.com/mksp1996/fritzbox-gpon/issues/new/choose). Deutsch und Englisch sind willkommen.
+- [Automatische Prüfungen](https://github.com/mksp1996/fritzbox-gpon/actions/workflows/validate.yaml): HACS, Hassfest, Python- und JavaScript-Regressionstests.
+
+Die Tests verwenden synthetische Daten und teilweise nachgebildete Home-Assistant-Schnittstellen. Sie benötigen keine FRITZ!Box und lösen keinen echten Speedtest aus. Sie ersetzen keine Hardware- oder vollständigen Home-Assistant-Laufzeittests.
+
+Lokal aus dem Repository-Hauptverzeichnis ausführen (Python 3.12/3.13, Node.js 24):
+
+```bash
+python -m pip install -r tests/requirements.txt
+python -m compileall -q custom_components
+python -m unittest discover -s tests -v
+node --check custom_components/fritzbox_gpon/frontend/panel.js
+node --test tests/test_*.js
+```
+
 ## Lizenz und Marken
 
 Der eigene Projektcode und die eigene Dokumentation stehen unter der [MIT-Lizenz](LICENSE). Marken, Logos und Inhalte Dritter, insbesondere AVM-/FRITZ!-Marken und -Grafiken, sind davon nicht erfasst; ihre Rechte verbleiben bei den jeweiligen Rechteinhabern. Diese Integration ist ein unabhängiges Community-Projekt und steht nicht in offizieller Verbindung zu AVM oder Home Assistant.
+
+## 0.1.91 – Qualität und Stabilität
+
+- Automatische Python-Regressionstests mit Python 3.12 und 3.13 sowie JavaScript-Regressionstests mit Node.js 24 bei Pushes und Pull Requests; HACS und Hassfest bleiben bestehen.
+- GitHub-Formulare für Fehlerberichte und Verbesserungsvorschläge mit Datenschutz-Hinweisen.
+- Keine Änderung an Sensoren, Messungen oder Dashboard-Funktionen.
 
 ## 0.1.90 – HACS-Katalog und Abschluss der erneuten Anmeldung
 

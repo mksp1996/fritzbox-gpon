@@ -1,0 +1,2 @@
+# The regression suite uses synthetic data and Home Assistant test doubles.
+aiohttp>=3.9,<4
