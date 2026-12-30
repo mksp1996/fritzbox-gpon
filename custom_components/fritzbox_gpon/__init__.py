@@ -106,7 +106,7 @@ async def _async_register_panel(hass: HomeAssistant, entry) -> None:
         frontend_url_path=PANEL_URL,
         sidebar_title=PANEL_TITLE,
         sidebar_icon=PANEL_ICON,
-        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.87",
+        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.88",
         config={
             "entities": entities,
             "device_id": device_id,
@@ -140,12 +140,7 @@ async def async_setup_entry(hass: HomeAssistant, entry) -> bool:
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await _async_register_panel(hass, entry)
-    entry.async_on_unload(entry.add_update_listener(_async_reload_options))
     return True
-
-
-async def _async_reload_options(hass, entry):
-    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry) -> bool:

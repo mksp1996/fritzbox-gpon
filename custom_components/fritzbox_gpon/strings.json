@@ -9,10 +9,22 @@
           "username": "Username",
           "password": "Password"
         }
+      },
+      "reauth_confirm": {
+        "title": "Sign in to your FRITZ!Box again",
+        "description": "Authentication failed. Enter current credentials with TR-064 access for the same FRITZ!Box.",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
       }
     },
     "abort": {
       "already_configured": "Already configured"
+    },
+    "error": {
+      "invalid_auth": "Authentication failed. Check the username, password and user permissions.",
+      "cannot_connect": "Unable to reach the FRITZ!Box or its fiber service. Check connectivity and TR-064."
     }
   },
   "options": {

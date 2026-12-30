@@ -9,10 +9,22 @@
           "username": "Benutzername",
           "password": "Passwort"
         }
+      },
+      "reauth_confirm": {
+        "title": "Erneut bei der FRITZ!Box anmelden",
+        "description": "Die Anmeldung ist fehlgeschlagen. Gib die aktuellen Zugangsdaten für dieselbe FRITZ!Box mit TR-064-Zugriff ein.",
+        "data": {
+          "username": "Benutzername",
+          "password": "Passwort"
+        }
       }
     },
     "abort": {
       "already_configured": "Bereits eingerichtet"
+    },
+    "error": {
+      "invalid_auth": "Anmeldung fehlgeschlagen. Prüfe Benutzername, Passwort und Benutzerrechte.",
+      "cannot_connect": "Die FRITZ!Box oder ihr Glasfaserdienst ist nicht erreichbar. Prüfe Verbindung und TR-064."
     }
   },
   "options": {

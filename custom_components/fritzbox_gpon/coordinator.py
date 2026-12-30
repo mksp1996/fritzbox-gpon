@@ -68,37 +68,22 @@ def normalize_utilization_percent(value):
         number /= 100
     return round(number, 6)
 
-class GponCoordinator(DataUpdateCoordinator):
-    def __init__(self, hass: HomeAssistant, entry):
-        self.entry = entry
-        self.host, self.port = entry.data[CONF_HOST], entry.data[CONF_PORT]
-        self.username, self.password = entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD]
+class GponConnection:
+    """Read-only FRITZ!Box connection shared by polling and credential validation."""
+
+    def __init__(self, host, port, username, password):
+        self.host, self.port = host, port
+        self.username, self.password = username, password
         self.control_url = None
         self.service_type = None
         self.wan_common_control_url = None
         self.wan_common_service_type = None
         self._wan_services = []
         self._layer3_service = None
-        self._igd_service = None
-        self._igd_common_service = None
-        self._igd_next_discovery = 0
         self.device_info_control_url = None
         self.device_info_service_type = None
-        self._device_log_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_device_log")
-        self._device_log_events = None
         self.timeout = aiohttp.ClientTimeout(total=15)
-        self._previous_counters = None
-        self._previous_time = None
-        self._utilization_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_utilization_history")
-        self._utilization_history = None
-        self._utilization_last_sample = None
-        self._connection_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_connection_events")
-        self._connection_state = None
-        self._usage_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_data_usage")
-        self._usage_state = None
         self.web_base_url = f"http://{self.host}"
-        super().__init__(hass, _LOGGER, name=DOMAIN,
-            update_interval=timedelta(seconds=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)))
 
     async def _get_session(self):
         # Restore the earlier authentication path that worked for the user.
@@ -156,6 +141,119 @@ class GponCoordinator(DataUpdateCoordinator):
         if not sid or sid == "0000000000000000":
             raise ConfigEntryAuthFailed("FRITZ!Box-Webanmeldung fehlgeschlagen. Benutzername und Kennwort prüfen.")
         return sid
+
+    async def _discover(self, session):
+        async with session.get(f"http://{self.host}:{self.port}/tr64desc.xml") as resp:
+            if resp.status in (401, 403):
+                raise ConfigEntryAuthFailed("FRITZ!Box-Zugriff verweigert; Benutzerrechte/TR-064 prüfen.")
+            resp.raise_for_status()
+            root = ET.fromstring(await resp.text())
+        for node in root.iter():
+            if local(node.tag) != "service":
+                continue
+            vals = {local(child.tag): (child.text or "").strip() for child in node}
+            service_type = vals.get("serviceType", "")
+            control = vals.get("controlURL", "").lstrip("/")
+            if "WANFiber" in service_type:
+                self.service_type = service_type
+                self.control_url = urljoin(f"http://{self.host}:{self.port}/", control)
+            elif service_type.rsplit(":", 1)[0].endswith(":WANCommonInterfaceConfig") and control:
+                if not self.wan_common_control_url:
+                    self.wan_common_service_type = service_type
+                    self.wan_common_control_url = urljoin(f"http://{self.host}:{self.port}/", control)
+            elif service_type.rsplit(":", 1)[0].endswith((":WANIPConnection", ":WANPPPConnection", ":Layer3Forwarding")):
+                url = local_control_url(f"http://{self.host}:{self.port}/", vals.get("controlURL"))
+                if url:
+                    service = {"serviceType": service_type, "serviceId": vals.get("serviceId", ""), "url": url}
+                    if service_type.rsplit(":", 1)[0].endswith(":Layer3Forwarding"):
+                        self._layer3_service = service
+                    elif service not in self._wan_services:
+                        self._wan_services.append(service)
+            elif "DeviceInfo" in service_type:
+                self.device_info_service_type = service_type
+                self.device_info_control_url = urljoin(f"http://{self.host}:{self.port}/", control)
+        if not self.control_url:
+            raise UpdateFailed("TR-064-Dienst X_AVM-DE_WANFiber wurde in tr64desc.xml nicht gefunden.")
+
+    async def _soap_request(self, session, control_url, service_type, action, arguments=None):
+        # Argument names are fixed by the internal TR-064 call sites.
+        action_xml = f'<u:{action} xmlns:u="{service_type}"/>'
+        if arguments:
+            args_xml = "".join(f"<{key}>{escape(str(value))}</{key}>" for key, value in arguments.items())
+            action_xml = f'<u:{action} xmlns:u="{service_type}">{args_xml}</u:{action}>'
+        body = (f'<?xml version="1.0" encoding="utf-8"?>'
+                f'<s:Envelope xmlns:s="{SOAP_ENV}" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">'
+                f'<s:Body>{action_xml}</s:Body></s:Envelope>')
+        headers = {"Content-Type": 'text/xml; charset="utf-8"',
+                   "SOAPAction": f'"{service_type}#{action}"'}
+        async with session.post(control_url, data=body.encode(), headers=headers) as resp:
+            txt = await resp.text()
+            if resp.status in (401, 403):
+                raise ConfigEntryAuthFailed("Anmeldung fehlgeschlagen; FRITZ!Box-Benutzerrechte prüfen.")
+            if resp.status >= 400:
+                raise UpdateFailed(f"{action} fehlgeschlagen (HTTP {resp.status}): {txt[:160]}")
+        root = ET.fromstring(txt)
+        return {local(n.tag): n.text.strip() for n in root.iter() if not list(n) and n.text}
+
+    async def _soap(self, session, action):
+        if not self.control_url:
+            await self._discover(session)
+        return await self._soap_request(session, self.control_url, self.service_type, action)
+
+    async def async_validate_credentials(self):
+        """Check authenticated WANFiber access without polling or storing data."""
+        async with asyncio.timeout(30):
+            async with await self._get_session() as session:
+                await self._discover(session)
+                raw = {}
+                for action in ("GetInfo", "GetInfoGPON", "GetStatistics"):
+                    try:
+                        raw.update(await self._soap(session, action))
+                    except ConfigEntryAuthFailed:
+                        raise
+                    except (UpdateFailed, ET.ParseError):
+                        # Some firmware versions do not support all three actions.
+                        continue
+                if not any(field in FIELD_MAP for field in raw):
+                    raise UpdateFailed("No usable WANFiber response.")
+        # Web credentials must also work if the optional web login responds.
+        # An unavailable web interface does not prevent TR-064-only recovery.
+        try:
+            async with asyncio.timeout(15):
+                async with aiohttp.ClientSession(timeout=self.timeout) as session:
+                    await self._get_web_sid(session)
+        except ConfigEntryAuthFailed:
+            raise
+        except aiohttp.ClientResponseError as err:
+            if err.status in (401, 403):
+                raise ConfigEntryAuthFailed("FRITZ!Box web access denied.") from err
+        except (aiohttp.ClientError, ET.ParseError, ValueError, UpdateFailed, TimeoutError):
+            pass
+
+
+class GponCoordinator(GponConnection, DataUpdateCoordinator):
+    def __init__(self, hass: HomeAssistant, entry):
+        self.entry = entry
+        GponConnection.__init__(
+            self, entry.data[CONF_HOST], entry.data[CONF_PORT],
+            entry.data[CONF_USERNAME], entry.data[CONF_PASSWORD],
+        )
+        self._igd_service = None
+        self._igd_common_service = None
+        self._igd_next_discovery = 0
+        self._device_log_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_device_log")
+        self._device_log_events = None
+        self._previous_counters = None
+        self._previous_time = None
+        self._utilization_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_utilization_history")
+        self._utilization_history = None
+        self._utilization_last_sample = None
+        self._connection_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_connection_events")
+        self._connection_state = None
+        self._usage_store = Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_data_usage")
+        self._usage_state = None
+        DataUpdateCoordinator.__init__(self, hass, _LOGGER, name=DOMAIN,
+            update_interval=timedelta(seconds=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)))
 
     async def _fetch_fiber_stats(self):
         """Read hourly optical levels from the same FRITZ!OS page used by its UI.
@@ -454,64 +552,6 @@ class GponCoordinator(DataUpdateCoordinator):
             item["sample_interval_ms"] = interval
         self._utilization_last_sample = sample_key
         await self._utilization_store.async_save(self._utilization_history)
-    async def _discover(self, session):
-        async with session.get(f"http://{self.host}:{self.port}/tr64desc.xml") as resp:
-            if resp.status in (401, 403):
-                raise ConfigEntryAuthFailed("FRITZ!Box-Zugriff verweigert; Benutzerrechte/TR-064 prüfen.")
-            resp.raise_for_status()
-            root = ET.fromstring(await resp.text())
-        for node in root.iter():
-            if local(node.tag) != "service":
-                continue
-            vals = {local(child.tag): (child.text or "").strip() for child in node}
-            service_type = vals.get("serviceType", "")
-            control = vals.get("controlURL", "").lstrip("/")
-            if "WANFiber" in service_type:
-                self.service_type = service_type
-                self.control_url = urljoin(f"http://{self.host}:{self.port}/", control)
-            elif service_type.rsplit(":", 1)[0].endswith(":WANCommonInterfaceConfig") and control:
-                if not self.wan_common_control_url:
-                    self.wan_common_service_type = service_type
-                    self.wan_common_control_url = urljoin(f"http://{self.host}:{self.port}/", control)
-            elif service_type.rsplit(":", 1)[0].endswith((":WANIPConnection", ":WANPPPConnection", ":Layer3Forwarding")):
-                url = local_control_url(f"http://{self.host}:{self.port}/", vals.get("controlURL"))
-                if url:
-                    service = {"serviceType": service_type, "serviceId": vals.get("serviceId", ""), "url": url}
-                    if service_type.rsplit(":", 1)[0].endswith(":Layer3Forwarding"):
-                        self._layer3_service = service
-                    elif service not in self._wan_services:
-                        self._wan_services.append(service)
-            elif "DeviceInfo" in service_type:
-                self.device_info_service_type = service_type
-                self.device_info_control_url = urljoin(f"http://{self.host}:{self.port}/", control)
-        if not self.control_url:
-            raise UpdateFailed("TR-064-Dienst X_AVM-DE_WANFiber wurde in tr64desc.xml nicht gefunden.")
-
-    async def _soap_request(self, session, control_url, service_type, action, arguments=None):
-        # Argument names are fixed by the internal TR-064 call sites.
-        action_xml = f'<u:{action} xmlns:u="{service_type}"/>'
-        if arguments:
-            args_xml = "".join(f"<{key}>{escape(str(value))}</{key}>" for key, value in arguments.items())
-            action_xml = f'<u:{action} xmlns:u="{service_type}">{args_xml}</u:{action}>'
-        body = (f'<?xml version="1.0" encoding="utf-8"?>'
-                f'<s:Envelope xmlns:s="{SOAP_ENV}" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">'
-                f'<s:Body>{action_xml}</s:Body></s:Envelope>')
-        headers = {"Content-Type": 'text/xml; charset="utf-8"',
-                   "SOAPAction": f'"{service_type}#{action}"'}
-        async with session.post(control_url, data=body.encode(), headers=headers) as resp:
-            txt = await resp.text()
-            if resp.status in (401, 403):
-                raise ConfigEntryAuthFailed("Anmeldung fehlgeschlagen; FRITZ!Box-Benutzerrechte prüfen.")
-            if resp.status >= 400:
-                raise UpdateFailed(f"{action} fehlgeschlagen (HTTP {resp.status}): {txt[:160]}")
-        root = ET.fromstring(txt)
-        return {local(n.tag): n.text.strip() for n in root.iter() if not list(n) and n.text}
-
-    async def _soap(self, session, action):
-        if not self.control_url:
-            await self._discover(session)
-        return await self._soap_request(session, self.control_url, self.service_type, action)
-
     async def _fetch_internet_bandwidth(self, session):
         """Read the maximum Internet bandwidth, not the GPON physical rate."""
         if not self.wan_common_control_url:

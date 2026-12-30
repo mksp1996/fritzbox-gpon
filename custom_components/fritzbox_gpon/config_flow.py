@@ -1,7 +1,15 @@
+import asyncio
+import xml.etree.ElementTree as ET
+
+import aiohttp
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.core import callback
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.update_coordinator import UpdateFailed
+from homeassistant.helpers import selector
+from .coordinator import GponConnection
 from .const import (DOMAIN, DEFAULT_PORT, CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL,
                     CONF_QUALITY_ENABLED, CONF_QUALITY_TARGET, DEFAULT_QUALITY_TARGET,
                     CONF_FAULT_AUTO, CONF_FAULT_SCRIPT, CONF_FAULT_DELAY,
@@ -26,12 +34,52 @@ class FritzboxGponConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             vol.Required(CONF_USERNAME): str,
             vol.Required(CONF_PASSWORD): str,
         }))
+    async def async_step_reauth(self, entry_data):
+        """Start reauthentication of the existing router entry."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input=None):
+        """Validate replacement credentials before updating the entry."""
+        entry = self._get_reauth_entry()
+        errors = {}
+        if user_input is not None:
+            credentials = {
+                CONF_USERNAME: user_input[CONF_USERNAME],
+                CONF_PASSWORD: user_input[CONF_PASSWORD],
+            }
+            connection = GponConnection(
+                entry.data[CONF_HOST], entry.data[CONF_PORT],
+                credentials[CONF_USERNAME], credentials[CONF_PASSWORD],
+            )
+            try:
+                await connection.async_validate_credentials()
+            except ConfigEntryAuthFailed:
+                errors["base"] = "invalid_auth"
+            except (aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, UpdateFailed, ValueError):
+                errors["base"] = "cannot_connect"
+            else:
+                return self.async_update_reload_and_abort(entry, data_updates=credentials)
+        username = (
+            user_input[CONF_USERNAME] if user_input is not None
+            else entry.data.get(CONF_USERNAME, "")
+        )
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema({
+                vol.Required(CONF_USERNAME, default=username): str,
+                vol.Required(CONF_PASSWORD): selector.TextSelector(
+                    selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+                ),
+            }),
+            errors=errors,
+        )
+
     @staticmethod
     @callback
     def async_get_options_flow(config_entry):
         return FritzboxGponOptionsFlow()
 
-class FritzboxGponOptionsFlow(config_entries.OptionsFlow):
+class FritzboxGponOptionsFlow(config_entries.OptionsFlowWithReload):
     async def async_step_init(self, user_input=None):
         errors = {}
         if user_input is not None:

@@ -20,6 +20,13 @@ Eigenständige, inoffizielle Home-Assistant-Integration zur Überwachung der Gla
 
 Der eigene Projektcode und die eigene Dokumentation stehen unter der [MIT-Lizenz](LICENSE). Marken, Logos und Inhalte Dritter, insbesondere AVM-/FRITZ!-Marken und -Grafiken, sind davon nicht erfasst; ihre Rechte verbleiben bei den jeweiligen Rechteinhabern. Diese Integration ist ein unabhängiges Community-Projekt und steht nicht in offizieller Verbindung zu AVM oder Home Assistant.
 
+## 0.1.88 – Erneute Anmeldung bei Authentifizierungsfehlern
+
+- Home Assistant bietet bei einem Authentifizierungsfehler eine erneute Anmeldung an.
+- Neue Zugangsdaten werden lokal über die vorhandene TR-064-Verbindung geprüft; die optionale Webanmeldung wird ebenfalls geprüft, sofern erreichbar.
+- Bei Erfolg wird derselbe Eintrag aktualisiert und neu geladen. Sensor-IDs und Optionen bleiben erhalten.
+- Falsche Zugangsdaten und Verbindungsfehler werden getrennt angezeigt. Die bisher gespeicherten Zugangsdaten bleiben bei fehlgeschlagener Prüfung unverändert.
+
 ## 0.1.87 – Vorbereitung für HACS / Marketplace
 
 - Automatische HACS- und Hassfest-Validierung ohne ignorierte Prüfungen.
