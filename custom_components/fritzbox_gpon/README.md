@@ -1,7 +1,7 @@
 # FRITZ!Box GPON
 
 ## Installation
-1. Installiere **FRITZ!Box GPON** über HACS.
+1. Suche in HACS nach **FRITZ!Box GPON** und installiere die Integration aus dem offiziellen HACS-Katalog (ein manuell hinzugefügtes Repository ist nach Aktualisierung des Katalogs nicht mehr erforderlich).
 2. Starte Home Assistant neu.
 3. Füge **FRITZ!Box GPON** unter Einstellungen → Geräte & Dienste hinzu. Verwende einen FRITZ!Box-Benutzer mit Zugriff auf die Weboberfläche und TR-064.
 

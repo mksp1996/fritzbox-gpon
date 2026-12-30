@@ -20,7 +20,8 @@
       }
     },
     "abort": {
-      "already_configured": "Bereits eingerichtet"
+      "already_configured": "Bereits eingerichtet",
+      "reauth_successful": "Die erneute Anmeldung war erfolgreich. Die FRITZ!Box-Zugangsdaten wurden aktualisiert."
     },
     "error": {
       "invalid_auth": "Anmeldung fehlgeschlagen. Prüfe Benutzername, Passwort und Benutzerrechte.",

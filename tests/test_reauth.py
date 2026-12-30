@@ -302,3 +302,15 @@ class ReauthTests(unittest.IsolatedAsyncioTestCase):
                    and isinstance(call.func, ast.Attribute)
                    and call.func.attr in {"async_delete_item", "async_remove_panel"}]
         self.assertEqual(removed, [("async_unload_entry", "async_remove_panel")])
+
+    def test_reauth_success_has_localized_abort_message(self):
+        root = Path(__file__).resolve().parents[1] / "custom_components/fritzbox_gpon"
+        messages = {}
+        for file in ("strings.json", "translations/en.json", "translations/de.json"):
+            data = json.loads((root / file).read_text())
+            message = data["config"]["abort"]["reauth_successful"]
+            self.assertIsInstance(message, str)
+            self.assertTrue(message.strip())
+            messages[file] = message
+        self.assertEqual(messages["strings.json"], messages["translations/en.json"])
+        self.assertNotEqual(messages["translations/de.json"], messages["translations/en.json"])

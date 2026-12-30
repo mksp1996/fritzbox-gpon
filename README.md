@@ -4,6 +4,8 @@ Eigenständige, inoffizielle Home-Assistant-Integration zur Überwachung der Gla
 
 [![FRITZ!Box GPON in HACS oder Marketplace öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mksp1996&repository=fritzbox-gpon&category=integration)
 
+**HACS-Katalog:** Seit dem 30. Dezember 2026 ist die Integration in den offiziellen Standardkatalog aufgenommen ([HACS-PR #17448](https://github.com/hacs/default/pull/17448)).
+
 ## Funktionen
 
 - Optische RX-/TX-Signalwerte, Grenzwerte, GPON-/SFP- und OLT-Informationen
@@ -19,6 +21,12 @@ Eigenständige, inoffizielle Home-Assistant-Integration zur Überwachung der Gla
 ## Lizenz und Marken
 
 Der eigene Projektcode und die eigene Dokumentation stehen unter der [MIT-Lizenz](LICENSE). Marken, Logos und Inhalte Dritter, insbesondere AVM-/FRITZ!-Marken und -Grafiken, sind davon nicht erfasst; ihre Rechte verbleiben bei den jeweiligen Rechteinhabern. Diese Integration ist ein unabhängiges Community-Projekt und steht nicht in offizieller Verbindung zu AVM oder Home Assistant.
+
+## 0.1.90 – HACS-Katalog und Abschluss der erneuten Anmeldung
+
+- Erfolgsmeldung nach der erneuten Anmeldung auf Deutsch und Englisch ergänzt.
+- Dokumentation für die Installation aus dem offiziellen HACS-Katalog aktualisiert.
+- Keine Änderung an Sensoren, Messungen oder Dashboard-Funktionen.
 
 ## 0.1.89 – HACS-Review: sichere Einrichtung und effizientere Abfragen
 
@@ -41,7 +49,7 @@ Der eigene Projektcode und die eigene Dokumentation stehen unter der [MIT-Lizenz
 - README um Projektbeschreibung und direkten Installationslink erweitert; MIT-Lizenz für den eigenen Projektcode ergänzt.
 - Hassfest-Konformität: HTTP-Abhängigkeit, ICMP-Mindestversion statt festem Pin, explizite Config-Entry-Konfiguration und 256 × 256 px Integrationssymbol.
 - Panel-Cache aktualisiert. Keine Änderung der Sensoren, Messungen oder Dashboard-Funktionen.
-- Katalogaufnahme noch nicht bestätigt.
+- Katalogaufnahme war zum Zeitpunkt dieses Releases noch nicht bestätigt.
 
 ## 0.1.86 – Verbindungsorientiertes Router-Design
 
@@ -240,7 +248,7 @@ Der eigene Projektcode und die eigene Dokumentation stehen unter der [MIT-Lizenz
 
 
 ## Installation
-1. Öffne [FRITZ!Box GPON in HACS / Marketplace](https://my.home-assistant.io/redirect/hacs_repository/?owner=mksp1996&repository=fritzbox-gpon&category=integration). Solange die Integration noch nicht im Katalog gelistet ist, füge sie als benutzerdefiniertes Repository der Kategorie „Integration“ hinzu und installiere sie.
+1. Öffne [FRITZ!Box GPON in HACS / Marketplace](https://my.home-assistant.io/redirect/hacs_repository/?owner=mksp1996&repository=fritzbox-gpon&category=integration). Alternativ suche in HACS nach „FRITZ!Box GPON“ und installiere die Integration. Ein manuell hinzugefügtes Repository ist nach Aktualisierung des HACS-Katalogs nicht mehr erforderlich.
 2. Starte Home Assistant neu.
 3. Füge **FRITZ!Box GPON** unter Einstellungen → Geräte & Dienste hinzu. Verwende einen FRITZ!Box-Benutzer mit Zugriff auf die Weboberfläche und TR-064.
 
