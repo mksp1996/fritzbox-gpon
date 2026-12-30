@@ -7,7 +7,6 @@ from pathlib import Path
 
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.components.lovelace.dashboard import DashboardsCollection
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er
@@ -24,7 +23,6 @@ from .panel_device import select_panel_device_id
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 _LOGGER = logging.getLogger(__name__)
-LEGACY_DASHBOARD_URL = "fritzbox-gpon"
 PANEL_URL = "fritzbox-gpon-cockpit"
 PANEL_TITLE = "FRITZ!Box GPON"
 PANEL_ICON = "mdi:ethernet"
@@ -64,26 +62,6 @@ def _get_panel_entities(hass: HomeAssistant, entry) -> dict[str, str]:
     }
 
 
-async def _async_remove_legacy_dashboard(hass: HomeAssistant) -> None:
-    """Remove any former Lovelace dashboard occupying the legacy URL."""
-    dashboards = DashboardsCollection(hass)
-    await dashboards.async_load()
-    legacy_items = [
-        item for item in dashboards.async_items()
-        if item.get("url_path") == LEGACY_DASHBOARD_URL
-    ]
-
-    # Remove the old frontend panel even if its dashboard title was customized.
-    frontend.async_remove_panel(hass, LEGACY_DASHBOARD_URL, warn_if_unknown=False)
-
-    for item in legacy_items:
-        try:
-            await dashboards.async_delete_item(item["id"])
-            _LOGGER.info("Altes Lovelace-Dashboard unter /%s entfernt.", LEGACY_DASHBOARD_URL)
-        except HomeAssistantError:
-            _LOGGER.exception("Altes GPON-Lovelace-Dashboard konnte nicht entfernt werden.")
-
-
 async def _async_register_panel(hass: HomeAssistant, entry) -> None:
     """Serve and register the standalone FRITZ!Box-style frontend."""
     panel_data = hass.data.setdefault(DOMAIN, {})
@@ -98,15 +76,13 @@ async def _async_register_panel(hass: HomeAssistant, entry) -> None:
         )
         panel_data["_panel_static_registered"] = True
 
-    await _async_remove_legacy_dashboard(hass)
-
     await panel_custom.async_register_panel(
         hass,
         webcomponent_name="fritzbox-gpon-panel",
         frontend_url_path=PANEL_URL,
         sidebar_title=PANEL_TITLE,
         sidebar_icon=PANEL_ICON,
-        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.88",
+        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.89",
         config={
             "entities": entities,
             "device_id": device_id,

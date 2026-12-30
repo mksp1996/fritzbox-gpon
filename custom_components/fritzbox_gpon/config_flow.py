@@ -32,7 +32,9 @@ class FritzboxGponConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             vol.Required(CONF_HOST, default="fritz.box"): str,
             vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.Coerce(int),
             vol.Required(CONF_USERNAME): str,
-            vol.Required(CONF_PASSWORD): str,
+            vol.Required(CONF_PASSWORD): selector.TextSelector(
+                selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+            ),
         }))
     async def async_step_reauth(self, entry_data):
         """Start reauthentication of the existing router entry."""

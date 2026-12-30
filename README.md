@@ -20,6 +20,13 @@ Eigenständige, inoffizielle Home-Assistant-Integration zur Überwachung der Gla
 
 Der eigene Projektcode und die eigene Dokumentation stehen unter der [MIT-Lizenz](LICENSE). Marken, Logos und Inhalte Dritter, insbesondere AVM-/FRITZ!-Marken und -Grafiken, sind davon nicht erfasst; ihre Rechte verbleiben bei den jeweiligen Rechteinhabern. Diese Integration ist ein unabhängiges Community-Projekt und steht nicht in offizieller Verbindung zu AVM oder Home Assistant.
 
+## 0.1.89 – HACS-Review: sichere Einrichtung und effizientere Abfragen
+
+- Passwortfeld bei der Ersteinrichtung maskiert, wie bei der erneuten Anmeldung.
+- Bestehende Lovelace-Dashboards werden nicht mehr automatisch gelöscht oder verändert.
+- PBKDF2-Hashing außerhalb der Ereignisschleife; eine gemeinsame FRITZ!OS-Websitzung pro Abfragezyklus.
+- Eine FRITZ!Box pro Home-Assistant-Instanz für diese Integration, damit das Cockpit keinen doppelten Pfad belegt. Bestehende Sensoren und der Cockpit-Pfad bleiben unverändert.
+
 ## 0.1.88 – Erneute Anmeldung bei Authentifizierungsfehlern
 
 - Home Assistant bietet bei einem Authentifizierungsfehler eine erneute Anmeldung an.
@@ -237,8 +244,12 @@ Der eigene Projektcode und die eigene Dokumentation stehen unter der [MIT-Lizenz
 2. Starte Home Assistant neu.
 3. Füge **FRITZ!Box GPON** unter Einstellungen → Geräte & Dienste hinzu. Verwende einen FRITZ!Box-Benutzer mit Zugriff auf die Weboberfläche und TR-064.
 
+**Hinweis:** Diese Integration unterstützt einen FRITZ!Box-Konfigurationseintrag pro Home-Assistant-Instanz.
+
 ## Eigenständiges GPON-Cockpit
 Ab Version 0.1.14 stellt die Integration eine eigene Frontend-Oberfläche bereit – kein Lovelace-Dashboard und keine Home-Assistant-Karten. Das **FRITZ!Box GPON**-Cockpit erscheint automatisch in der Seitenleiste. Es bietet eine eigene Navigation für Übersicht, Internet, Glasfaser, Optik, GPON und Statistik, ein responsives Kachel-Layout sowie Verlaufsdiagramme.
+
+**Upgrade von älteren Versionen:** Ein früheres Lovelace-Dashboard unter `/fritzbox-gpon` bleibt erhalten. Wenn du es nicht mehr benötigst, kannst du es selbst unter **Einstellungen → Dashboards** entfernen. Das aktuelle Cockpit unter `/fritzbox-gpon-cockpit` ist davon unabhängig.
 
 Die Oberfläche liest die tatsächlich registrierten Sensoren aus der Home-Assistant-Entity-Registry und zeigt deren Live-Zustände an. Umbenannte Sensoren werden über ihre registrierten Entity-IDs berücksichtigt. Die Oberfläche wird zusammen mit der Integration ausgeliefert und bei einem HACS-Update aktualisiert.
 

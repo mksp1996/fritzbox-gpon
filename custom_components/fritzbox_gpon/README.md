@@ -6,9 +6,9 @@
 3. Füge **FRITZ!Box GPON** unter Einstellungen → Geräte & Dienste hinzu. Verwende einen FRITZ!Box-Benutzer mit Zugriff auf die Weboberfläche und TR-064.
 
 ## Dashboard
-Die Integration legt automatisch ein eigenes Lovelace-Dashboard **FRITZ!Box GPON** in der Seitenleiste an. Die Dashboard-Vorlage verwendet interne Schlüssel der Integration; beim Einrichten werden diese über die Home-Assistant-Entity-Registry auf die tatsächlich registrierten Entity-IDs aufgelöst. Dadurch funktionieren auch vom Benutzer umbenannte Sensoren und abweichende Entity-IDs. Bei Version 0.1.13 wird ein bereits angelegtes Dashboard einmalig migriert, damit die bisher fest eingetragenen und möglicherweise nicht passenden Entity-IDs ersetzt werden. Persönliche Änderungen werden bei späteren Neustarts nicht erneut überschrieben.
+Die Integration registriert automatisch ein eigenständiges Cockpit **FRITZ!Box GPON** unter `/fritzbox-gpon-cockpit` in der Seitenleiste. Die Entitäts-IDs werden aus der Home-Assistant-Entity-Registry aufgelöst. Die Integration unterstützt einen FRITZ!Box-Konfigurationseintrag pro Home-Assistant-Instanz.
 
-Das Dashboard zeigt Verbindungsraten, Glasfaser-Auslastung, optische Signalwerte, GPON-/SFP-Informationen sowie Datenverkehrs- und Stabilitätsstatistiken. Die YAML-Vorlage liegt unter `custom_components/fritzbox_gpon/dashboard.yaml`.
+Bei einem Update bleibt ein eventuell vorhandenes altes Lovelace-Dashboard unter `/fritzbox-gpon` unverändert erhalten. Wenn du es nicht mehr benötigst, kannst du es selbst unter **Einstellungen → Dashboards** löschen.
 
 ## Glasfaser-Auslastung
 Version 0.1.7 liest `http://<fritzbox>/api/v0/monitor/segment/0`, den internen Endpunkt der FRITZ!OS-Netzauslastungsseite. Sensoren stellen den letzten Messwert für die gesamte Downstream-/Upstream-Auslastung und den eigenen Anteil bereit. Historische Werte, Messintervall und Zeitstempel des letzten Samples stehen als Attribute zur Verfügung. Das beobachtete Messintervall beträgt 60 Sekunden. FRITZ!OS liefert Prozentwerte (z. B. 1,3 für 1,3 %), daher werden sie nicht mit 100 multipliziert.

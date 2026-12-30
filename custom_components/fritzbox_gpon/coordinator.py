@@ -68,6 +68,12 @@ def normalize_utilization_percent(value):
         number /= 100
     return round(number, 6)
 
+def _pbkdf2_response(password, iterations1, salt1, iterations2, salt2):
+    """Calculate the two FRITZ!OS challenge hashes outside the event loop."""
+    hash1 = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt1, iterations1)
+    return hashlib.pbkdf2_hmac("sha256", hash1, salt2, iterations2).hex()
+
+
 class GponConnection:
     """Read-only FRITZ!Box connection shared by polling and credential validation."""
 
@@ -121,11 +127,12 @@ class GponConnection:
             if len(parts) != 5:
                 raise UpdateFailed("Unbekanntes Format der FRITZ!Box-Login-Challenge.")
             iterations1, salt1, iterations2, salt2 = int(parts[1]), bytes.fromhex(parts[2]), int(parts[3]), bytes.fromhex(parts[4])
-            hash1 = hashlib.pbkdf2_hmac("sha256", self.password.encode("utf-8"), salt1, iterations1)
-            hash2 = hashlib.pbkdf2_hmac("sha256", hash1, salt2, iterations2)
+            hash2 = await asyncio.to_thread(
+                _pbkdf2_response, self.password, iterations1, salt1, iterations2, salt2
+            )
             # AVM specifies only salt2 + "$" + the second PBKDF2 hash,
             # not the full challenge string.
-            response_value = f"{parts[4]}${hash2.hex()}"
+            response_value = f"{parts[4]}${hash2}"
         else:
             # Legacy FRITZ!OS challenge-response: MD5 of challenge-password,
             # encoded as UTF-16 little-endian (AVM Session ID technical note).
@@ -255,25 +262,23 @@ class GponCoordinator(GponConnection, DataUpdateCoordinator):
         DataUpdateCoordinator.__init__(self, hass, _LOGGER, name=DOMAIN,
             update_interval=timedelta(seconds=entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)))
 
-    async def _fetch_fiber_stats(self):
+    async def _fetch_fiber_stats(self, session, sid):
         """Read hourly optical levels from the same FRITZ!OS page used by its UI.
 
         Some FRITZ!Box Fiber firmware versions return zero for optical levels
         over TR-064 although the web interface has real readings. The fiberStats
         data.lua page contains newest-first values in tenths of a dBm.
         """
-        async with aiohttp.ClientSession(timeout=self.timeout) as session:
-            sid = await self._get_web_sid(session)
-            url = f"{self.web_base_url}/data.lua"
-            payload = {"sid": sid, "page": "fiberStats", "xhrId": "all", "xhr": "1"}
-            async with session.post(url, data=payload) as resp:
-                if resp.status in (401, 403):
-                    raise UpdateFailed(f"Glasfaser-Statusseite verweigert Zugriff (HTTP {resp.status}).")
-                resp.raise_for_status()
-                try:
-                    reply = await resp.json(content_type=None)
-                except (ValueError, aiohttp.ContentTypeError) as err:
-                    raise UpdateFailed("Glasfaser-Statusseite lieferte kein gültiges JSON.") from err
+        url = f"{self.web_base_url}/data.lua"
+        payload = {"sid": sid, "page": "fiberStats", "xhrId": "all", "xhr": "1"}
+        async with session.post(url, data=payload) as resp:
+            if resp.status in (401, 403):
+                raise UpdateFailed(f"Glasfaser-Statusseite verweigert Zugriff (HTTP {resp.status}).")
+            resp.raise_for_status()
+            try:
+                reply = await resp.json(content_type=None)
+            except (ValueError, aiohttp.ContentTypeError) as err:
+                raise UpdateFailed("Glasfaser-Statusseite lieferte kein gültiges JSON.") from err
 
         series = reply.get("data", {}) if isinstance(reply, dict) else {}
         levels = {}
@@ -296,38 +301,34 @@ class GponCoordinator(GponConnection, DataUpdateCoordinator):
             }
         return levels
 
-    async def _fetch_web_overviews(self):
+    async def _fetch_web_overviews(self, session, sid):
         """Read inetOv and netMoni with one existing web login."""
         data = {}
-        async with aiohttp.ClientSession(timeout=self.timeout) as session:
-            sid = await self._get_web_sid(session)
-            url = f"{self.web_base_url}/data.lua"
-            for page, parser in (("inetOv", parse_inetov), ("netMoni", parse_netmoni)):
-                payload = {"sid": sid, "page": page, "xhrId": "all", "xhr": "1", "lang": "de"}
-                try:
-                    async with session.post(url, data=payload) as resp:
-                        resp.raise_for_status()
-                        reply = await resp.json(content_type=None)
-                    data.update(parser(reply))
-                except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, UpdateFailed):
-                    # Never log connection details or a SID from response bodies.
-                    _LOGGER.debug("FRITZ!OS-Statusseite %s nicht verfügbar.", page)
+        url = f"{self.web_base_url}/data.lua"
+        for page, parser in (("inetOv", parse_inetov), ("netMoni", parse_netmoni)):
+            payload = {"sid": sid, "page": page, "xhrId": "all", "xhr": "1", "lang": "de"}
+            try:
+                async with session.post(url, data=payload) as resp:
+                    resp.raise_for_status()
+                    reply = await resp.json(content_type=None)
+                data.update(parser(reply))
+            except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, UpdateFailed):
+                # Never log connection details or a SID from response bodies.
+                _LOGGER.debug("FRITZ!OS-Statusseite %s nicht verfügbar.", page)
         return data
 
-    async def _fetch_sfp_temperature(self):
+    async def _fetch_sfp_temperature(self, session, sid):
         """Read the SFP internal temperature from FRITZ!OS fiberFiber data."""
-        async with aiohttp.ClientSession(timeout=self.timeout) as session:
-            sid = await self._get_web_sid(session)
-            url = f"{self.web_base_url}/data.lua"
-            payload = {"sid": sid, "page": "fiberFiber", "xhrId": "all", "xhr": "1"}
-            async with session.post(url, data=payload) as resp:
-                if resp.status in (401, 403):
-                    raise UpdateFailed(f"SFP-Statusseite verweigert Zugriff (HTTP {resp.status}).")
-                resp.raise_for_status()
-                try:
-                    reply = await resp.json(content_type=None)
-                except (ValueError, aiohttp.ContentTypeError) as err:
-                    raise UpdateFailed("SFP-Statusseite lieferte kein gültiges JSON.") from err
+        url = f"{self.web_base_url}/data.lua"
+        payload = {"sid": sid, "page": "fiberFiber", "xhrId": "all", "xhr": "1"}
+        async with session.post(url, data=payload) as resp:
+            if resp.status in (401, 403):
+                raise UpdateFailed(f"SFP-Statusseite verweigert Zugriff (HTTP {resp.status}).")
+            resp.raise_for_status()
+            try:
+                reply = await resp.json(content_type=None)
+            except (ValueError, aiohttp.ContentTypeError) as err:
+                raise UpdateFailed("SFP-Statusseite lieferte kein gültiges JSON.") from err
 
         fiber_data = reply.get("data", {}) if isinstance(reply, dict) else {}
         data = {}
@@ -431,24 +432,18 @@ class GponCoordinator(GponConnection, DataUpdateCoordinator):
                         }
         return data
 
-    async def _fetch_utilization(self):
+    async def _fetch_utilization(self, session, sid):
         """Read the same local segment-monitor endpoint used by the FRITZ!Box UI."""
-        timeout = aiohttp.ClientTimeout(total=15)
-        async with aiohttp.ClientSession(timeout=timeout) as session:
-            sid = await self._get_web_sid(session)
-            url = f"{self.web_base_url}/api/v0/monitor/segment/0"
-            async with session.get(url, headers={"Authorization": f"AVM-SID {sid}", "Accept": "application/json"}) as resp:
-                if resp.status in (401, 403):
-                    body = (await resp.text())[:240]
-                    raise UpdateFailed(f"Monitor-API verweigert Zugriff (HTTP {resp.status}): {body}")
-                if resp.status >= 400:
-                    body = (await resp.text())[:240]
-                    raise UpdateFailed(f"Monitor-API HTTP {resp.status}: {body}")
-                try:
-                    payload = await resp.json(content_type=None)
-                except (ValueError, aiohttp.ContentTypeError) as err:
-                    body = (await resp.text())[:240]
-                    raise UpdateFailed(f"Monitor-API lieferte kein gültiges JSON: {body}") from err
+        url = f"{self.web_base_url}/api/v0/monitor/segment/0"
+        async with session.get(url, headers={"Authorization": f"AVM-SID {sid}", "Accept": "application/json"}) as resp:
+            if resp.status in (401, 403):
+                raise UpdateFailed(f"Monitor-API verweigert Zugriff (HTTP {resp.status}).")
+            if resp.status >= 400:
+                raise UpdateFailed(f"Monitor-API HTTP {resp.status}.")
+            try:
+                payload = await resp.json(content_type=None)
+            except (ValueError, aiohttp.ContentTypeError) as err:
+                raise UpdateFailed("Monitor-API lieferte kein gültiges JSON.") from err
         data = {}
         series = payload.get("data", [])
         upload_series_found = False
@@ -869,6 +864,46 @@ class GponCoordinator(GponConnection, DataUpdateCoordinator):
 
         await self._connection_store.async_save(state)
 
+    async def _fetch_web_data(self, data):
+        """Read optional web sources using exactly one login per polling cycle."""
+        web_overview = {}
+        web_errors = (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError,
+                      ET.ParseError, ValueError, UpdateFailed)
+        try:
+            async with aiohttp.ClientSession(timeout=self.timeout) as session:
+                sid = await self._get_web_sid(session)
+                # Keep the existing precedence: hourly optical fallback, current
+                # SFP diagnostics, then inetOv (which fills explicit gaps).
+                if any(data.get(key, {}).get("value") is None for key in ("rx_power", "tx_power")):
+                    try:
+                        optical = await self._fetch_fiber_stats(session, sid)
+                        for key, item in optical.items():
+                            if data.get(key, {}).get("value") is None:
+                                data[key] = item
+                    except web_errors:
+                        _LOGGER.warning("Optische Pegel über FRITZ!OS-Statusseite nicht verfügbar.")
+
+                try:
+                    data.update(await self._fetch_utilization(session, sid))
+                    await self._extend_utilization_history(data)
+                except web_errors:
+                    _LOGGER.warning("Glasfaser-Auslastung über FRITZ!OS-API nicht verfügbar.")
+
+                try:
+                    data.update(await self._fetch_sfp_temperature(session, sid))
+                except web_errors:
+                    _LOGGER.warning("SFP-Lasertemperatur über FRITZ!OS nicht verfügbar.")
+
+                try:
+                    web_overview = await self._fetch_web_overviews(session, sid)
+                    merge_inetov(data, web_overview)
+                except web_errors:
+                    _LOGGER.debug("Internet-Übersicht über FRITZ!OS nicht verfügbar.")
+        except web_errors:
+            # One failed login per poll; keep TR-064 data and retry next poll.
+            _LOGGER.warning("FRITZ!OS-Webanmeldung nicht verfügbar; TR-064-Abfragen bleiben unabhängig.")
+        return web_overview
+
     async def _async_update_data(self):
         data, raw = {}, {}
         try:
@@ -911,17 +946,6 @@ class GponCoordinator(GponConnection, DataUpdateCoordinator):
                 else:
                     # Preserve all unknown GPON fields as diagnostic attributes.
                     pass
-            # Fall back to the optical readings displayed by the FRITZ!OS UI
-            # when TR-064 reports zero or omits the current optical levels.
-            if any(data.get(key, {}).get("value") is None for key in ("rx_power", "tx_power")):
-                try:
-                    optical = await self._fetch_fiber_stats()
-                    for key, item in optical.items():
-                        if data.get(key, {}).get("value") is None:
-                            data[key] = item
-                except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, ValueError, UpdateFailed) as err:
-                    _LOGGER.warning("Optische Pegel über FRITZ!OS-Statusseite nicht verfügbar: %s", err)
-
             # Only publish a receive wavelength if the FRITZ!Box actually returns
             # a corresponding field. Do not infer it from GPON standards or fiber mode.
             for field, value in raw.items():
@@ -939,30 +963,7 @@ class GponCoordinator(GponConnection, DataUpdateCoordinator):
                         }
                         break
 
-            # Fetch actual optical segment utilization from the FRITZ!OS web API.
-            # This is the same endpoint used by the Netzauslastung page in the UI.
-            try:
-                data.update(await self._fetch_utilization())
-                await self._extend_utilization_history(data)
-            except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, ValueError, UpdateFailed) as err:
-                # Keep TR-064 sensors working even if the undocumented web API is unavailable.
-                # Log at warning level so the reason is visible without enabling debug logging.
-                _LOGGER.warning("Glasfaser-Auslastung über FRITZ!OS-API nicht verfügbar: %s", err)
-
-            # Read SFP diagnostics first to preserve existing source precedence.
-            try:
-                data.update(await self._fetch_sfp_temperature())
-            except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, ValueError, UpdateFailed) as err:
-                _LOGGER.warning("SFP-Lasertemperatur über FRITZ!OS nicht verfügbar: %s", err)
-
-            # Reuse the one existing inetOv request for the new sensors and
-            # explicit fallback readings. OLT information stays separate.
-            web_overview = {}
-            try:
-                web_overview = await self._fetch_web_overviews()
-                merge_inetov(data, web_overview)
-            except (ConfigEntryAuthFailed, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, ValueError, UpdateFailed) as err:
-                _LOGGER.debug("Internet-Übersicht über FRITZ!OS nicht verfügbar: %s", err)
+            web_overview = await self._fetch_web_data(data)
 
             # Diagnose using the final current sample, not the hourly chart
             # fallback; existing optical sensor values and sources stay intact.

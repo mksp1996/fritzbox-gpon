@@ -1,5 +1,9 @@
 """Reauthentication regressions with synthetic router responses and HA test doubles."""
 import importlib
+import hashlib
+import threading
+import ast
+import json
 from pathlib import Path
 import sys
 import types
@@ -76,7 +80,7 @@ class ReauthTests(unittest.IsolatedAsyncioTestCase):
                 "homeassistant.helpers.update_coordinator",
                 DataUpdateCoordinator=object, UpdateFailed=UpdateFailed),
             "homeassistant.helpers.storage": module("homeassistant.helpers.storage", Store=object),
-            "voluptuous": module("voluptuous", Required=Required, Schema=lambda x: x),
+            "voluptuous": module("voluptuous", Required=Required, Schema=lambda x: x, Coerce=lambda x: x),
         }
         with patch.dict(sys.modules, dependencies):
             self.flow_module = importlib.import_module("reauth_test_package.config_flow")
@@ -162,3 +166,139 @@ class ReauthTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(self.connection_module.aiohttp, "ClientSession", return_value=MagicMock()):
             with self.assertRaises(AuthFailed):
                 await connection.async_validate_credentials()
+
+    async def test_setup_password_is_masked(self):
+        result = await self.flow.async_step_user()
+        fields = {marker.key: (marker.default, rule)
+                  for marker, rule in result["data_schema"].items()}
+        self.assertEqual(result["step_id"], "user")
+        self.assertIsNone(fields["password"][0])
+        self.assertEqual(fields["password"][1].config["type"], "password")
+
+    async def test_pbkdf2_runs_off_event_loop_and_preserves_response(self):
+        connection = self.connection_module.GponConnection(
+            "router.example", 49000, "new", "new-secret")
+        challenge = "2$1000$01020304$1000$05060708"
+        login_sid = "0123456789abcdef"
+        session = MagicMock()
+        first_response = session.get.return_value.__aenter__.return_value
+        first_response.raise_for_status = MagicMock()
+        first_response.text = AsyncMock(return_value=(
+            f"<SessionInfo><SID>0000000000000000</SID>"
+            f"<Challenge>{challenge}</Challenge></SessionInfo>"))
+        second_response = session.post.return_value.__aenter__.return_value
+        second_response.raise_for_status = MagicMock()
+        second_response.text = AsyncMock(return_value=(
+            f"<SessionInfo><SID>{login_sid}</SID></SessionInfo>"))
+        real_hash = hashlib.pbkdf2_hmac
+        expected1 = real_hash("sha256", b"new-secret", bytes.fromhex("01020304"), 1000)
+        expected2 = real_hash("sha256", expected1, bytes.fromhex("05060708"), 1000)
+        loop_thread = threading.get_ident()
+        hashing_threads = []
+
+        def observe_hash(*args):
+            hashing_threads.append(threading.get_ident())
+            return real_hash(*args)
+
+        with patch.object(self.connection_module.hashlib, "pbkdf2_hmac", side_effect=observe_hash):
+            self.assertEqual(await connection._get_web_sid(session), login_sid)
+        self.assertEqual(len(hashing_threads), 2)
+        self.assertTrue(all(thread != loop_thread for thread in hashing_threads))
+        self.assertEqual(session.post.call_args.kwargs["data"], {
+            "username": "new", "response": "05060708$" + expected2.hex()
+        })
+
+    def web_coordinator(self):
+        coordinator = self.connection_module.GponCoordinator.__new__(
+            self.connection_module.GponCoordinator)
+        coordinator.timeout = aiohttp.ClientTimeout(total=15)
+        coordinator.web_base_url = "http://router.example"
+        coordinator._get_web_sid = AsyncMock(side_effect=["test-sid-1", "test-sid-2"])
+        coordinator._extend_utilization_history = AsyncMock()
+        return coordinator
+
+    async def test_web_requests_share_one_session_and_sid_per_poll(self):
+        coordinator = self.web_coordinator()
+        session = MagicMock()
+        session.__aenter__.return_value = session
+
+        def post(url, *, data):
+            context = MagicMock()
+            page = data["page"]
+            response = context.__aenter__.return_value
+            response.status = 200
+            response.raise_for_status = MagicMock()
+            replies = {
+                "fiberStats": {"data": {"opt_ds": [[0, 0, -117]], "opt_us": [[0, 0, 25]]}},
+                "fiberFiber": {"data": {"sfpProperties": [{"title": "Interne Temperatur", "val": "45.2"}]}},
+                "inetOv": {"data": {"connectionData": {"infoRight": {
+                    "details": [{"value": "Example OLT", "text": "Hersteller/Modell:"}]
+                }}}},
+                "netMoni": {"data": {}},
+            }
+            response.json = AsyncMock(return_value=replies[page])
+            return context
+
+        session.post.side_effect = post
+        monitor_response = session.get.return_value.__aenter__.return_value
+        monitor_response.status = 200
+        monitor_response.json = AsyncMock(return_value={"data": [{"mediaType": "fiber", "type": "own", "downstream": [1], "upstream": [2]}]})
+        with patch.object(self.connection_module.aiohttp, "ClientSession", return_value=session) as factory:
+            for index in (1, 2):
+                session.post.reset_mock()
+                session.get.reset_mock()
+                data = {"rx_power": {"value": -12.0, "source": "TR-064"}}
+                overview = await coordinator._fetch_web_data(data)
+                self.assertEqual(data["rx_power"]["value"], -12.0)
+                self.assertEqual(data["tx_power"]["value"], 2.5)
+                self.assertEqual(overview["olt_manufacturer"]["value"], "Example OLT")
+                self.assertEqual([call.kwargs["data"]["page"] for call in session.post.call_args_list],
+                                 ["fiberStats", "fiberFiber", "inetOv", "netMoni"])
+                self.assertTrue(all(call.kwargs["data"]["sid"] == f"test-sid-{index}"
+                                    for call in session.post.call_args_list))
+                self.assertEqual(session.get.call_args.kwargs["headers"]["Authorization"],
+                                 f"AVM-SID test-sid-{index}")
+            self.assertEqual(factory.call_count, 2)
+        self.assertEqual(coordinator._get_web_sid.await_count, 2)
+
+    async def test_web_login_failure_keeps_tr064_values_without_retry(self):
+        coordinator = self.web_coordinator()
+        coordinator._get_web_sid = AsyncMock(side_effect=AuthFailed())
+        session = MagicMock()
+        data = {"rx_power": {"value": -12.0}}
+        with patch.object(self.connection_module.aiohttp, "ClientSession", return_value=session):
+            with self.assertLogs(level="WARNING"):
+                result = await coordinator._fetch_web_data(data)
+        self.assertEqual(result, {})
+        self.assertEqual(data, {"rx_power": {"value": -12.0}})
+        coordinator._get_web_sid.assert_awaited_once()
+        coordinator._extend_utilization_history.assert_not_awaited()
+
+    async def test_optional_web_source_failure_does_not_skip_other_sources(self):
+        coordinator = self.web_coordinator()
+        session = MagicMock()
+        session.__aenter__.return_value = session
+        coordinator._fetch_fiber_stats = AsyncMock(side_effect=UpdateFailed())
+        coordinator._fetch_utilization = AsyncMock(return_value={})
+        coordinator._fetch_sfp_temperature = AsyncMock(return_value={"sfp_temperature": {"value": 45}})
+        coordinator._fetch_web_overviews = AsyncMock(return_value={})
+        data = {}
+        with patch.object(self.connection_module.aiohttp, "ClientSession", return_value=session):
+            with self.assertLogs(level="WARNING"):
+                await coordinator._fetch_web_data(data)
+        self.assertEqual(data["sfp_temperature"]["value"], 45)
+        for getter in (coordinator._fetch_fiber_stats, coordinator._fetch_utilization,
+                       coordinator._fetch_sfp_temperature, coordinator._fetch_web_overviews):
+            getter.assert_awaited_once_with(session, "test-sid-1")
+
+    def test_single_entry_and_legacy_dashboard_is_not_deleted(self):
+        root = Path(__file__).resolve().parents[1] / "custom_components/fritzbox_gpon"
+        manifest = json.loads((root / "manifest.json").read_text())
+        self.assertIs(manifest["single_config_entry"], True)
+        module_ast = ast.parse((root / "__init__.py").read_text())
+        removed = [(node.name, call.func.attr) for node in module_ast.body
+                   if isinstance(node, ast.AsyncFunctionDef)
+                   for call in ast.walk(node) if isinstance(call, ast.Call)
+                   and isinstance(call.func, ast.Attribute)
+                   and call.func.attr in {"async_delete_item", "async_remove_panel"}]
+        self.assertEqual(removed, [("async_unload_entry", "async_remove_panel")])
