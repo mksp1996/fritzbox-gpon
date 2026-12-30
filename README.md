@@ -39,6 +39,15 @@ node --test tests/test_*.js
 
 Der eigene Projektcode und die eigene Dokumentation stehen unter der [MIT-Lizenz](LICENSE). Marken, Logos und Inhalte Dritter, insbesondere AVM-/FRITZ!-Marken und -Grafiken, sind davon nicht erfasst; ihre Rechte verbleiben bei den jeweiligen Rechteinhabern. Diese Integration ist ein unabhängiges Community-Projekt und steht nicht in offizieller Verbindung zu AVM oder Home Assistant.
 
+## 0.1.92 – Langzeitüberwachung
+
+- Dauerhafte, lokale Messwertaufzeichnung in Home Assistant für optische RX-/TX-Pegel, GPON-Leitungsraten, Internet-Bandbreite, SFP-Temperatur, ICMP-Ping/Jitter/Paketverlust und vollständig bewerteten Gesundheitsindex (100 % Datenabdeckung). Keine zusätzlichen Router-Abfragen, ICMP-Proben oder Speedtests.
+- Klick auf die Messwertkacheln öffnet den Verlauf mit 15 Minuten, 1, 6 und 24 Stunden, 7, 30 oder 365 Tagen. Im Optik-Reiter ist die SFP-Temperatur anklickbar, in der Gesundheitskarte steht ein zusätzlicher Langzeitverlaufsbutton zur Verfügung. Die bestehenden 24-Stunden-Gesundheitspunkte bleiben unverändert.
+- Pro Messgröße höchstens eine gültige Beobachtung je UTC-Minute; Minutenwerte für 24 Stunden, Stundenaggregate für 30 Tage, Tagesaggregate für 365 Tage. In der 24-Stunden-Ansicht werden Fünf-Minuten-Mittel angezeigt. Mittelwerte sind Mittel beobachteter Werte (nicht zeitgewichtet), Minima/Maxima bleiben erhalten, Zeiträume können an Intervallgrenzen geringfügig abweichen. Fehlende Intervalle werden nicht verbunden oder mit Nullen gefüllt; aggregierte Intervalle können unvollständig sein. Optische Sensorwerte verwenden weiterhin ihre bisherigen Datenquellen einschließlich optionaler FRITZ!OS-Fallbacks.
+- Eigene begrenzte lokale Speicherung pro Integration, unabhängig von Recorder und geöffnetem Browser; regelmäßiges Speichern etwa alle fünf Minuten bei neuen Beobachtungen und beim Entladen. Bei unerwartetem Stromausfall können die letzten noch nicht gespeicherten Beobachtungen fehlen. Beginnt ab Installation; bisheriger Browser-Verlauf wird nicht rückwirkend importiert. ICMP-Verlauf wird bei Zielwechsel neu begonnen. Der konfigurierte ICMP-Zielwert dient nur lokal zur Trennung der Messreihen.
+- Abruf über authentifizierte Home-Assistant-WebSocket-API mit Leseberechtigung für die jeweilige registrierte Entität; keine großen Verlaufsattribute an Sensoren, keine externe Übertragung. Beim Entfernen der Integration wird deren eigener neuer Messwertverlauf gelöscht.
+- 24-Stunden-Statistiken im Cockpit verwenden nun die serverseitigen Beobachtungen. Datenverbrauchs-, FRITZ!OS-Auslastungs-, Speedtest- und Diagnosehistorien behalten ihre bestehenden Speicher- und Darstellungsmethoden. Keine Änderungen an bestehenden Entity-IDs oder Messwertdefinitionen; Panel-Cache aktualisiert.
+
 ## 0.1.91 – Qualität und Stabilität
 
 - Automatische Python-Regressionstests mit Python 3.12 und 3.13 sowie JavaScript-Regressionstests mit Node.js 24 bei Pushes und Pull Requests; HACS und Hassfest bleiben bestehen.

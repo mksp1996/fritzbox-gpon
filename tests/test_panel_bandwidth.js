@@ -707,3 +707,62 @@ test("compact fiber tab retains rate cards, modern layout and other tabs are not
     panel.setDisplayTheme("modern");
     assert.equal(panel.fiberOverview(),modern);
 });
+
+test("long-term chart requests authenticated backend data, shows gaps and keeps the selected range", async () => {
+    const {panel, storage} = makePanel();
+    const start = Date.now() - 365 * 86400000, step = 86400000;
+    let requests = [];
+    panel._panel.config.entry_id = "entry-1";
+    panel._hass.user = {id:"user-1"};
+    panel._hass.callWS = async msg => {
+        requests.push(msg);
+        return {unit:"dBm", start_ms:start, end_ms:Date.now(), step_ms:step, count:3,
+            mean:-12, min:-15, max:-10,
+            points:[[start,-12,-12,-12,1],[start+step,-10,-10,-10,1],[start+4*step,-15,-15,-15,1]]};
+    };
+    panel.render = () => {};
+    panel.activeMetric = "rx_power";
+    panel.metricRange = "365d";
+    assert.match(panel.metricModal(), /wird geladen/);
+    await new Promise(resolve => setImmediate(resolve));
+    const html = panel.metricModal();
+    assert.match(html, /365 Tage/);
+    assert.match(html, /Tagesmittel/);
+    assert.match(html, /value="365d" selected/);
+    assert.equal((html.match(/<polyline/g)||[]).length,2);
+    assert.equal((html.match(/<circle/g)||[]).length,3);
+    assert.equal(requests.length,1);
+    assert.equal(requests[0].entry_id,"entry-1");
+    assert.equal(requests[0].period,"365d");
+    assert.equal(requests[0].key,"rx_power");
+    assert.equal(storage.size,0);
+});
+
+test("backend failure is explicit and never falls back to another user's cached history", async () => {
+    const {panel, storage} = makePanel();
+    panel._panel.config.entry_id = "entry-1";
+    panel._hass.user = {id:"user-1"};
+    storage.set(panel.historyStorageKey("rx_power"),JSON.stringify([[Date.now(),-10]]));
+    panel._hass.callWS = async () => { throw Error("unauthorized"); };
+    panel.render = () => {};
+    panel.activeMetric = "rx_power";
+    panel.metricModal();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(panel.metricModal(), /Messwertverlauf nicht verfügbar/);
+    assert.doesNotMatch(panel.metricModal(), /<polyline/);
+    panel._hass.user = {id:"user-2"};
+    assert.match(panel.metricModal(), /wird geladen/);
+});
+
+test("long-term statistics use backend count and native unit, not browser samples", async () => {
+    const {panel} = makePanel();
+    panel._panel.config.entry_id = "entry-1";
+    panel._hass.callWS = async () => ({unit:"Mbit/s", start_ms:Date.now()-86400000,
+        end_ms:Date.now(), step_ms:60000, count:20, mean:1100, min:1000, max:1200, points:[]});
+    panel.render = () => {};
+    assert.match(panel.metricStatistics(["internet_bandwidth_download"]), /wird geladen/);
+    await new Promise(resolve => setImmediate(resolve));
+    const html=panel.metricStatistics(["internet_bandwidth_download"]);
+    assert.match(html, /1\.100 Mbit\/s/);
+    assert.match(html, /20 Beobachtungen/);
+});

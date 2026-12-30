@@ -5,9 +5,10 @@ import logging
 import voluptuous as vol
 from pathlib import Path
 
-from homeassistant.components import frontend, panel_custom
+from homeassistant.auth.permissions.const import POLICY_READ
+from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er
 from homeassistant.helpers.service import async_register_admin_service
@@ -18,6 +19,8 @@ from .quality_coordinator import QualityCoordinator
 from .speedtest_coordinator import SpeedtestCoordinator
 from .diagnosis_coordinator import DiagnosisCoordinator
 from .health_coordinator import HealthCoordinator
+from .history_coordinator import HistoryCoordinator, history_store
+from .metric_history import RANGES, UNITS
 from .panel_device import select_panel_device_id
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -46,6 +49,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
     async_register_admin_service(hass, DOMAIN, "run_speedtest", run_speedtest,
                                  schema=vol.Schema({vol.Required("entry_id"): str, vol.Optional("server_mode"): vol.In(("auto", "cloudflare", "custom1", "custom2", "custom3"))}))
+    websocket_api.async_register_command(hass, websocket_metric_history)
     return True
 
 
@@ -60,6 +64,30 @@ def _get_panel_entities(hass: HomeAssistant, entry) -> dict[str, str]:
         and item.domain in {"sensor", "binary_sensor"}
         and item.unique_id.startswith(prefix)
     }
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/metric_history",
+    vol.Required("entry_id"): str,
+    vol.Required("key"): vol.In(tuple(UNITS)),
+    vol.Required("period"): vol.In(tuple(RANGES)),
+})
+@callback
+def websocket_metric_history(hass, connection, msg):
+    """Read only this integration's history with normal entity read permissions."""
+    entry = hass.config_entries.async_get_entry(msg["entry_id"])
+    if entry is None or entry.domain != DOMAIN:
+        connection.send_error(msg["id"], "not_found", "Integration not available")
+        return
+    entity_id = _get_panel_entities(hass, entry).get(msg["key"])
+    if not entity_id or not connection.user.permissions.check_entity(entity_id, POLICY_READ):
+        connection.send_error(msg["id"], websocket_api.ERR_UNAUTHORIZED, "Not authorized")
+        return
+    router = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    if router is None or not hasattr(router, "history"):
+        connection.send_error(msg["id"], "not_found", "History not available")
+        return
+    connection.send_result(msg["id"], router.history.query(msg["key"], msg["period"]))
 
 
 async def _async_register_panel(hass: HomeAssistant, entry) -> None:
@@ -82,7 +110,7 @@ async def _async_register_panel(hass: HomeAssistant, entry) -> None:
         frontend_url_path=PANEL_URL,
         sidebar_title=PANEL_TITLE,
         sidebar_icon=PANEL_ICON,
-        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.91",
+        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.92",
         config={
             "entities": entities,
             "device_id": device_id,
@@ -113,6 +141,9 @@ async def async_setup_entry(hass: HomeAssistant, entry) -> bool:
     coordinator.health = HealthCoordinator(hass, entry, coordinator)
     entry.async_on_unload(coordinator.health.stop_listeners)
     await coordinator.health.async_start()
+    coordinator.history = HistoryCoordinator(hass, entry, coordinator)
+    entry.async_on_unload(coordinator.history.stop_listeners)
+    await coordinator.history.async_start()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await _async_register_panel(hass, entry)
@@ -122,6 +153,7 @@ async def async_setup_entry(hass: HomeAssistant, entry) -> bool:
 async def async_unload_entry(hass: HomeAssistant, entry) -> bool:
     ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if ok:
+        await hass.data[DOMAIN][entry.entry_id].history.async_stop()
         await hass.data[DOMAIN][entry.entry_id].health.async_stop()
         await hass.data[DOMAIN][entry.entry_id].speedtest.async_stop()
         await hass.data[DOMAIN][entry.entry_id].diagnosis.async_stop()
@@ -129,3 +161,8 @@ async def async_unload_entry(hass: HomeAssistant, entry) -> bool:
         frontend.async_remove_panel(hass, PANEL_URL, warn_if_unknown=False)
         hass.data[DOMAIN].pop("_panel_registered", None)
     return ok
+
+
+async def async_remove_entry(hass: HomeAssistant, entry) -> None:
+    """Remove only the local history belonging to the removed entry."""
+    await history_store(hass, entry).async_remove()

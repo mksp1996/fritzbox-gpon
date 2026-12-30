@@ -13,7 +13,8 @@
   ],
   "dependencies": [
     "http",
-    "panel_custom"
+    "panel_custom",
+    "websocket_api"
   ],
   "documentation": "https://github.com/mksp1996/fritzbox-gpon",
   "iot_class": "local_polling",
@@ -22,5 +23,5 @@
     "icmplib>=3.0.4"
   ],
   "single_config_entry": true,
-  "version": "0.1.91"
+  "version": "0.1.92"
 }

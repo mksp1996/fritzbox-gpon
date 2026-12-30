@@ -19,7 +19,12 @@ Der Endpunkt ist intern und undokumentiert; AVM kann ihn ändern. Die Integratio
 
 Nutze die [GitHub-Formulare](https://github.com/mksp1996/fritzbox-gpon/issues/new/choose) für Fehlerberichte und Verbesserungsvorschläge. Bitte nur bereinigte Protokolle veröffentlichen; keine Zugangsdaten, IP-Adressen, Sitzungs-IDs oder Seriennummern.
 
+## Langzeitverlauf
+
+Die Messwertkacheln öffnen Zeiträume bis zu 365 Tagen. Home Assistant speichert die ausgewählten Messwerte lokal, auch bei geschlossenem Cockpit. Die Aufzeichnung beginnt ab Version 0.1.92, ohne Import alter Browserdaten. Minuten-, Stunden- und Tagesaggregate enthalten nur beobachtete Messwerte; fehlende Intervalle bleiben Lücken. Weitere Details stehen in der [Projektbeschreibung](https://github.com/mksp1996/fritzbox-gpon#0192--langzeitüberwachung).
+
 ## Versionshinweise
+- **0.1.92:** Dauerhafte lokale Messwertverläufe bis 365 Tage mit leseberechtigtem WebSocket-Abruf und begrenzter Speicherung. Keine zusätzlichen Abfragen oder Änderungen an bestehenden Entitäts-IDs.
 - **0.1.91:** Automatische Python- und JavaScript-Regressionstests zusätzlich zu HACS und Hassfest; GitHub-Formulare für Fehlerberichte und Verbesserungsvorschläge. Keine Änderung der Messungen.
 - **0.1.8:** Ergänzt aussagekräftige Warnmeldungen bei Fehlern beim Login bzw. Abruf der internen Glasfaser-Monitor-API.
 - **0.1.9:** Korrigiert die FRITZ!OS-Webanmeldung. Für PBKDF2 wird der von AVM dokumentierte Response-Wert `salt2$hash2` verwendet; der Legacy-Fallback nutzt MD5 statt SHA-256.
