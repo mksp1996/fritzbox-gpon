@@ -17,6 +17,7 @@ const DIAGNOSIS_EVIDENCE={
  icmp:["Gut","Warnung","Kritisch","Keine Antwort","Unbekannt","Deaktiviert"]
 };
 const META = {
+ rx_signal_margin:["RX-Signalreserve","activity"],tx_signal_margin:["TX-Signalreserve","activity"],
  health_index:["Glasfaser-Gesundheitsindex","activity"],
  speedtest_download:["Download","download"],speedtest_upload:["Upload","upload"],
  speedtest_latency:["HTTP-Latenz","timer"],speedtest_jitter:["HTTP-Jitter","activity"],
@@ -164,7 +165,9 @@ historyStorageKey(key){
   const context=this.historyContext();
   if(this._historyContext!==context){this._historyContext=context;this._historyCache.clear();}
   const target=QUALITY_HISTORY_KEYS.includes(key)?(this.entity(key)?.attributes?.target||this.entity("internet_quality_status")?.attributes?.target||""):"";
-  const cacheKey=JSON.stringify([key,period,target]),now=Date.now();
+  const a=(key==="rx_signal_margin"||key==="tx_signal_margin")?this.entity(key)?.attributes:null;
+  const reference=a?[a.measurement_source,a.lower_threshold_dbm,a.upper_threshold_dbm]:null;
+  const cacheKey=JSON.stringify([key,period,target,reference]),now=Date.now();
   const cached=this._historyCache.get(cacheKey);
   if(cached&&(cached.pending||now-cached.requested<60000))return cached;
   const item=cached?{...cached,pending:true,requested:now}:{pending:true,requested:now};
@@ -237,8 +240,21 @@ historyStorageKey(key){
   const overall=statusValue("optical_signal_status"),partial=!overall&&["rx","tx"].some(direction=>statusValue(direction+"_signal_status"));
   return '<div class="monitor-row"><span>Optischer Qualitätsstatus</span><b class="'+(states[overall]||"monitor-neutral")+'">'+(overall||(partial?"Teilweise verfügbar":"Nicht verfügbar"))+'</b></div><div class="optical-diagnostics-grid">'+cards+'</div><p class="monitor-note">Vorwarnung bei höchstens 1 dB Reserve; kritisch ab Erreichen einer gemeldeten Leistungsgrenze (0 dB oder weniger). Die Vorwarnung ist eine Bewertung dieser Integration, kein FRITZ!OS-Alarm. Keine Bewertung ohne aktuellen TR-064-/FRITZ!OS-Pegel und gültiges Grenzwertpaar.</p>';
  }
+ trendPanel(){
+  const states={"Verschlechterung":"monitor-warn","Beobachten":"monitor-warn","Unauffällig":"monitor-good","Lernphase":"monitor-neutral","Nicht verfügbar":"monitor-neutral"};
+  const fmt=(n,unit="")=>typeof n==="number"&&Number.isFinite(n)?new Intl.NumberFormat("de-DE",{maximumFractionDigits:2}).format(n)+(unit?" "+unit:""):"—";
+  const cards=[["rx","Empfang (RX)"],["tx","Senden (TX)"]].map(([direction,label])=>{
+   const entity=this.entity(direction+"_trend_status"),a=entity?.attributes||{},status=Object.prototype.hasOwnProperty.call(states,entity?.state)?entity.state:"Nicht verfügbar",raw=this.entity(direction+"_trend_change")?.state;
+   const change=typeof raw==="string"&&raw.trim()!==""&&Number.isFinite(Number(raw))?Number(raw):null;
+   const reference=a.reference_period==="older_7d"?"Referenz · ältere 7 Tage":"Referenz · vorherige 72 h";
+   const changeText=change!==null?(change>0?"+":"")+fmt(change,"dB"):"—";
+   const warning=status==="Verschlechterung"?"Signalreserve nachhaltig gesunken. Optische Verbindung prüfen; Ursache nicht ableitbar.":status==="Beobachten"?"Schwankungen erkannt; noch kein ausreichend anhaltender Rückgang.":status==="Unauffällig"?"Kein anhaltender Rückgang nach den Trendregeln.":status==="Lernphase"?"Weitere vergleichbare Messstunden erforderlich.":"Kein aktueller, validierter Messwert.";
+   return '<div class="stat-card optical-diagnostic"><div class="diagnostic-heading"><b>'+label+'</b><b class="'+states[status]+'">'+status+'</b></div><small>Änderung der Signalreserve</small><strong class="'+states[status]+'">'+this.esc(changeText)+'</strong><div class="diagnostic-row"><span>'+reference+'</span><b>'+fmt(a.baseline_db,"dB")+'</b></div><div class="diagnostic-row"><span>Letzte 24 h</span><b>'+fmt(a.recent_db,"dB")+'</b></div><div class="diagnostic-row"><span>Messstunden Referenz / aktuell</span><b>'+fmt(a.baseline_hours)+' / '+fmt(a.recent_hours)+'</b></div><small>'+warning+'</small><button type="button" class="history-open" data-metric="'+direction+'_signal_margin">Signalreserve-Verlauf</button></div>';
+  }).join("");
+  return '<div class="optical-diagnostics-grid">'+cards+'</div><p class="monitor-note">Eine negative Änderung bedeutet weniger Abstand zum nächsten gemeldeten Leistungsgrenzwert. Warnung ab 1 dB Rückgang, anhaltend in mindestens drei von vier 6-Stunden-Abschnitten. Vergleich abgeschlossener Messstunden. Die kurze Referenz umfasst die vorherigen 72 Stunden, die längere zusätzlich eine ältere Woche (7–14 Tage vor Beginn des aktuellen 24-h-Fensters). Mindestens vier Tage Vergleichszeitraum für die kurze Referenz. Fehlende Messstunden werden nicht geschätzt. Die Trendwarnung ist eine Integrationsregel, kein FRITZ!OS-Alarm und löst keine automatische Störungsmeldung aus.</p>';
+ }
  monitoringPanel(){
-  return '<div class="monitor-box"><div class="monitor-heading">Optische Signalüberwachung</div>'+this.opticalDiagnosticsPanel()+'<div class="monitor-row"><span>Resynchronisierungen gesamt</span><b>'+this.esc(this.val("resyncs"))+'</b></div></div>';
+  return '<div class="monitor-box"><div class="monitor-heading">Optische Signalüberwachung</div>'+this.opticalDiagnosticsPanel()+'<h3>Optischer Langzeittrend</h3>'+this.trendPanel()+'<div class="monitor-row"><span>Resynchronisierungen gesamt</span><b>'+this.esc(this.val("resyncs"))+'</b></div></div>';
  }
  metricModal(){
   if(!this.activeMetric||!META[this.activeMetric])return "";
@@ -544,13 +560,13 @@ historyStorageKey(key){
   const events=report.events.slice().reverse().map(e=>'<div class="connection-event"><span class="event-dot"></span><div><b>'+names[e.kind]+': '+this.esc(e.after)+'</b><small>'+this.esc(new Date(e.time*1000).toLocaleString("de-DE"))+' · vorher '+this.esc(e.before)+'</small></div></div>').join("");
   return '<div class="internet-view">'+this.healthPanel()+this.section("Verbindungsdiagnose","activity",'<div class="monitor-row"><span>Diagnose</span><strong class="'+style+'">'+this.esc(label)+'</strong></div>'+evidence+
    '<p class="monitor-note">Bewertung aus FRITZ!Box-Status, optischen Grenzwerten und ICMP-Proben. Ein nicht erreichbares Prüfziel beweist keinen Internetausfall; fehlende Werte führen nicht zu einer Entwarnung.</p>')+
-   this.section("Qualitätswarnungen","alert",warnings)+
+   this.section("Optischer Langzeittrend","chart",this.trendPanel())+this.section("Qualitätswarnungen","alert",warnings)+
    this.section("ICMP-Statistik","chart",'<div class="diagnosis-grid">'+cards+'</div><p class="monitor-note">Nur erfasste Messrunden, stündlich gruppiert (Zeitfenster können bis zu eine Stunde abweichen). Zeit ohne Antwort ist die geschätzte Spanne zwischen aufeinanderfolgenden Proben ohne Antwort; Messlücken werden nicht gezählt. Keine garantierte Internet-Verfügbarkeit.</p>')+
    this.section("Diagnose-Ereignisse","network",events||'<p class="monitor-note">Noch keine Statusänderungen erfasst.</p>')+
    this.section("Störungsmeldung","alert",this.faultReportPanel())+
    this.section("Diagnose-Export","download",'<button type="button" class="diagnosis-download">Bereinigte Diagnose herunterladen</button><p class="monitor-note">JSON mit Status, Messstatistik und Statuswechseln. Keine IP-Adressen, Zugangsdaten, Geräte-IDs oder Rohprotokolle.</p>')+'</div>';
  }
- detail(tab){const groups={optics:["rx_power","tx_power","rx_power_min","rx_power_max","tx_power_min","tx_power_max","sfp_temperature","sfp_voltage","sfp_tx_bias_current","sfp_connector","sfp_connection_status"],gpon:["fiber_mode","fiber_internet_status","fiber_line_state","fiber_connection_uptime","modem_software_version","best_train_state","module_manufacturer","module_type","module_serial_number","gpon_serial","onu_id","pon_id","ploam_status","equalization_delay","uni_type","tx_wavelength","rx_wavelength","gem_port_count","gem_ports_upstream","gem_ports_downstream","fec_upstream","fec_downstream","pon_encryption_upstream","pon_encryption_downstream","minutes_in_showtime"],stats:["traffic_download_bps","traffic_upload_bps","bytes_received","bytes_sent","packets_received","packets_sent","packet_errors_received","packet_errors_sent","packets_multicast","omci_packets_upstream","omci_packets_downstream","multicast_packets_upstream","multicast_packets_downstream","unicast_packets_upstream","unicast_packets_downstream","resyncs"]};const title={optics:"Optische Signalwerte",gpon:"GPON / SFP Informationen",stats:"Statistik"}[tab];return (tab==="optics"?this.section("Optische Signalüberwachung","activity",this.opticalDiagnosticsPanel())+this.tile("sfp_temperature","blue"):"")+this.section(title,tab==="optics"?"activity":tab==="gpon"?"cpu":"chart",(groups[tab]||[]).map(k=>this.row(k)).join("")||'<p class="empty">Keine passenden Sensoren verfügbar.</p>')+(tab==="stats"?this.section("Erweiterte Statistiken · letzte 24 Stunden","chart",this.metricStatistics())+this.section("Intelligente Überwachung","activity",this.monitoringPanel()):"");}
+ detail(tab){const groups={optics:["rx_power","tx_power","rx_power_min","rx_power_max","tx_power_min","tx_power_max","sfp_temperature","sfp_voltage","sfp_tx_bias_current","sfp_connector","sfp_connection_status"],gpon:["fiber_mode","fiber_internet_status","fiber_line_state","fiber_connection_uptime","modem_software_version","best_train_state","module_manufacturer","module_type","module_serial_number","gpon_serial","onu_id","pon_id","ploam_status","equalization_delay","uni_type","tx_wavelength","rx_wavelength","gem_port_count","gem_ports_upstream","gem_ports_downstream","fec_upstream","fec_downstream","pon_encryption_upstream","pon_encryption_downstream","minutes_in_showtime"],stats:["traffic_download_bps","traffic_upload_bps","bytes_received","bytes_sent","packets_received","packets_sent","packet_errors_received","packet_errors_sent","packets_multicast","omci_packets_upstream","omci_packets_downstream","multicast_packets_upstream","multicast_packets_downstream","unicast_packets_upstream","unicast_packets_downstream","resyncs"]};const title={optics:"Optische Signalwerte",gpon:"GPON / SFP Informationen",stats:"Statistik"}[tab];return (tab==="optics"?this.section("Optische Signalüberwachung","activity",this.opticalDiagnosticsPanel())+this.section("Optischer Langzeittrend","chart",this.trendPanel())+this.tile("sfp_temperature","blue"):"")+this.section(title,tab==="optics"?"activity":tab==="gpon"?"cpu":"chart",(groups[tab]||[]).map(k=>this.row(k)).join("")||'<p class="empty">Keine passenden Sensoren verfügbar.</p>')+(tab==="stats"?this.section("Erweiterte Statistiken · letzte 24 Stunden","chart",this.metricStatistics())+this.section("Intelligente Überwachung","activity",this.monitoringPanel()):"");}
  render(){
  if(!this._hass||!this.shadowRoot)return;
  const ids=Object.values(this._panel?.config?.entities||{}),found=ids.filter(id=>this._hass.states[id]&&!["unknown","unavailable"].includes(this._hass.states[id].state)).length;

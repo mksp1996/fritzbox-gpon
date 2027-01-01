@@ -1,6 +1,8 @@
 """Bounded local history of observed numeric values, independent of Recorder."""
 from math import isfinite
 
+from .optical_trend import DIRECTIONS, TREND_KEYS, valid_reference, verified_margin
+
 MINUTE = 60
 HOUR = 3600
 DAY = 86400
@@ -15,7 +17,7 @@ ROUTER_UNITS = {"connection_rate_down": "Gbit/s", "connection_rate_up": "Gbit/s"
                 "internet_bandwidth_download": "Mbit/s",
                 "internet_bandwidth_upload": "Mbit/s", "sfp_temperature": "°C"}
 QUALITY_UNITS = {"internet_ping": "ms", "internet_jitter": "ms", "internet_packet_loss": "%"}
-UNITS = {**ROUTER_UNITS, **QUALITY_UNITS, "health_index": "Punkte"}
+UNITS = {**ROUTER_UNITS, **QUALITY_UNITS, **TREND_KEYS, "health_index": "Punkte"}
 
 
 def numeric(value):
@@ -41,9 +43,18 @@ class MetricHistory:
     def __init__(self, stored, target, now):
         self.target = target
         self.series = {}
+        self.margin_references = {}
         if not isinstance(stored, dict) or not isinstance(stored.get("series"), dict):
             return
+        references = stored.get("margin_references", {})
+        if isinstance(references, dict):
+            for direction in DIRECTIONS:
+                ref = references.get(direction)
+                if valid_reference(direction, ref):
+                    self.margin_references[direction] = ref.copy()
         for key in UNITS:
+            if key in TREND_KEYS and key[:2] not in self.margin_references:
+                continue
             if key in QUALITY_UNITS and stored.get("target") != target:
                 continue
             tiers = stored["series"].get(key)
@@ -70,8 +81,25 @@ class MetricHistory:
             self.series[key] = clean
 
     def snapshot(self):
-        return {"target": self.target, "series": {key: {tier: [r.copy() for r in rows]
+        return {"target": self.target, "margin_references": {k: v.copy() for k, v in self.margin_references.items()},
+                "series": {key: {tier: [r.copy() for r in rows]
                 for tier, rows in tiers.items()} for key, tiers in self.series.items()}}
+
+    def record_margins(self, data, timestamp):
+        changed = False
+        for direction in DIRECTIONS:
+            observation = verified_margin(direction, data)
+            if observation is None:
+                continue
+            reference, value = observation
+            key = f"{direction}_signal_margin"
+            if self.margin_references.get(direction) != reference:
+                # The reserve is not comparable after a change of source or limits.
+                self.series.pop(key, None)
+                self.margin_references[direction] = reference
+                changed = True
+            changed |= self.add(key, value, timestamp)
+        return changed
 
     def add(self, key, value, timestamp):
         if key not in UNITS or not numeric(value) or not numeric(timestamp) or timestamp < 0:

@@ -23,7 +23,12 @@ Nutze die [GitHub-Formulare](https://github.com/mksp1996/fritzbox-gpon/issues/ne
 
 Die Messwertkacheln öffnen Zeiträume bis zu 365 Tagen. Home Assistant speichert die ausgewählten Messwerte lokal, auch bei geschlossenem Cockpit. Die Aufzeichnung beginnt ab Version 0.1.92, ohne Import alter Browserdaten. Minuten-, Stunden- und Tagesaggregate enthalten nur beobachtete Messwerte; fehlende Intervalle bleiben Lücken. Weitere Details stehen in der [Projektbeschreibung](https://github.com/mksp1996/fritzbox-gpon#0192--langzeitüberwachung).
 
+## Optischer Langzeittrend
+
+Die Optik- und Diagnoseansichten zeigen die Änderung der validierten Signalreserve gegenüber einer kurzen oder älteren Referenz. Eine Warnung erfordert einen anhaltenden Rückgang von mindestens 1 dB bei ausreichenden vergleichbaren Messstunden. Die Lernphase dauert mindestens ungefähr vier Tage. Vorhandene Grenzwertalarme bleiben unabhängig; es werden keine Störungsmeldungen allein aufgrund des Trends versandt.
+
 ## Versionshinweise
+- **0.1.93:** Langzeittrend und separate RX-/TX-Trendwarnungen; neue Reserve-Verlaufsdiagramme. Keine zusätzlichen Router-Abfragen.
 - **0.1.92:** Dauerhafte lokale Messwertverläufe bis 365 Tage mit leseberechtigtem WebSocket-Abruf und begrenzter Speicherung. Keine zusätzlichen Abfragen oder Änderungen an bestehenden Entitäts-IDs.
 - **0.1.91:** Automatische Python- und JavaScript-Regressionstests zusätzlich zu HACS und Hassfest; GitHub-Formulare für Fehlerberichte und Verbesserungsvorschläge. Keine Änderung der Messungen.
 - **0.1.8:** Ergänzt aussagekräftige Warnmeldungen bei Fehlern beim Login bzw. Abruf der internen Glasfaser-Monitor-API.

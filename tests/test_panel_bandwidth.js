@@ -766,3 +766,33 @@ test("long-term statistics use backend count and native unit, not browser sample
     assert.match(html, /1\.100 Mbit\/s/);
     assert.match(html, /20 Beobachtungen/);
 });
+
+test("optical trend distinguishes warming up and confirmed deterioration, with clickable reserve history", () => {
+    const {panel} = makePanel();
+    for (const [key,state,attributes] of [
+        ["rx_trend_status","Verschlechterung",{baseline_db:5.5,recent_db:4,baseline_hours:144,recent_hours:24,reference_period:"older_7d"}],
+        ["rx_trend_change","-1.5",{unit_of_measurement:"dB"}],
+        ["tx_trend_status","Lernphase",{baseline_hours:10,recent_hours:12}]
+    ]) {
+        const id="sensor.test_"+key;
+        panel._panel.config.entities[key]=id;
+        panel._hass.states[id]={state,attributes};
+    }
+    const html=panel.trendPanel();
+    assert.match(html,/monitor-warn">Verschlechterung/);
+    assert.match(html,/-1,5 dB/);
+    assert.match(html,/ältere 7 Tage/);
+    assert.match(html,/monitor-neutral">Lernphase/);
+    assert.match(html,/data-metric="rx_signal_margin"/);
+    assert.match(html,/data-metric="tx_signal_margin"/);
+    assert.match(panel.diagnosisOverview(),/Optischer Langzeittrend/);
+    assert.match(panel.detail("optics"),/Optischer Langzeittrend/);
+    assert.doesNotMatch(panel.internetOverview(),/Optischer Langzeittrend/);
+});
+
+test("missing trend data does not turn green or fabricate zero reserves", () => {
+    const {panel}=makePanel();
+    const html=panel.trendPanel();
+    assert.match(html,/Nicht verfügbar/);
+    assert.doesNotMatch(html,/monitor-good|NaN|undefined|>0 dB/);
+});

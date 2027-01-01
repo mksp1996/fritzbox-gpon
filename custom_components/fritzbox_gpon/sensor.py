@@ -12,6 +12,10 @@ MAX_HISTORY_ATTRIBUTES = 200
 MAX_CONNECTION_EVENTS_ATTRIBUTES = 8
 
 SENSORS = {
+    "rx_trend_status": ("RX Langzeittrend", "mdi:chart-line", None, None),
+    "tx_trend_status": ("TX Langzeittrend", "mdi:chart-line", None, None),
+    "rx_trend_change": ("RX Signalreserve Trendänderung", "mdi:chart-line", "measurement", "dB"),
+    "tx_trend_change": ("TX Signalreserve Trendänderung", "mdi:chart-line", "measurement", "dB"),
     "health_index": ("Glasfaser-Gesundheitsindex", "mdi:heart-pulse", "measurement", None),
     "health_coverage": ("Glasfaser-Gesundheitsindex Datenabdeckung", "mdi:percent", "measurement", "%"),
     "health_status": ("Glasfaser-Gesundheitsstatus", "mdi:traffic-light", None, None),
@@ -152,7 +156,7 @@ QUALITY_KEYS = {"internet_ping", "internet_ping_avg", "internet_ping_min", "inte
 
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities([GponSensor(coordinator.health if key.startswith("health_") else coordinator.speedtest if key.startswith("speedtest_") else coordinator.diagnosis if key.startswith("diagnosis_") else coordinator.quality if key in QUALITY_KEYS else coordinator, entry, key, meta)
+    async_add_entities([GponSensor(coordinator.history if key.startswith(("rx_trend_", "tx_trend_")) else coordinator.health if key.startswith("health_") else coordinator.speedtest if key.startswith("speedtest_") else coordinator.diagnosis if key.startswith("diagnosis_") else coordinator.quality if key in QUALITY_KEYS else coordinator, entry, key, meta)
                         for key, meta in SENSORS.items()])
 
 
@@ -234,6 +238,13 @@ class GponSensor(CoordinatorEntity, SensorEntity):
         if self.key in QUALITY_KEYS and isinstance(item, dict):
             attrs.update({name: item[name] for name in (
                 "target", "measured_at", "packets_sent", "packets_received",
+            ) if name in item})
+
+        if self.key in {"rx_trend_status", "tx_trend_status"} and isinstance(item, dict):
+            attrs.update({name: item[name] for name in (
+                "baseline_db", "recent_db", "baseline_hours", "recent_hours",
+                "baseline_required_hours", "recent_required_hours", "threshold_db",
+                "affected_periods", "reference_period",
             ) if name in item})
 
         # Small coverage metadata for the Internet consumption cards.

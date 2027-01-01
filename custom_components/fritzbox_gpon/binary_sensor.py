@@ -28,6 +28,11 @@ async def async_setup_entry(hass, entry, async_add_entities):
             "diagnosis_packet_loss": "Internet Paketverlust erkannt",
         }.items()),
         *(OpticalProblem(coordinator, entry, key, name) for key, name in OPTICAL_PROBLEMS.items()),
+        *(OpticalProblem(coordinator.history, entry, key, name) for key, name in {
+            "rx_trend_warning": "RX Signalreserve Langzeitwarnung",
+            "tx_trend_warning": "TX Signalreserve Langzeitwarnung",
+            "optical_trend_warning": "Glasfaser Langzeitwarnung",
+        }.items()),
     ])
 
 

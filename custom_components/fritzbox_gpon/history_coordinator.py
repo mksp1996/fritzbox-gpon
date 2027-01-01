@@ -4,9 +4,11 @@ import logging
 from time import monotonic, time
 
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import DOMAIN
 from .metric_history import MetricHistory, QUALITY_UNITS, router_values
+from .optical_trend import sensor_data
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -15,8 +17,9 @@ def history_store(hass, entry):
     return Store(hass, 1, f"{DOMAIN}_{entry.entry_id}_metric_history")
 
 
-class HistoryCoordinator:
+class HistoryCoordinator(DataUpdateCoordinator):
     def __init__(self, hass, entry, router):
+        super().__init__(hass, _LOGGER, name="FRITZ!Box GPON Langzeittrend")
         self.store = history_store(hass, entry)
         self.router = router
         self.quality = router.quality
@@ -48,13 +51,19 @@ class HistoryCoordinator:
             self.store.async_delay_save(self.history.snapshot, 10)
 
     def _router_updated(self):
-        if not self.router.last_update_success:
-            return
         now = time()
+        data = (self.router.data or {}) if self.router.last_update_success else {}
         changed = False
-        for key, value in router_values(self.router.data or {}):
+        for key, value in router_values(data):
             changed |= self.history.add(key, value, now)
+        changed |= self.history.record_margins(data, now)
         self._save_later(changed)
+        self.async_set_updated_data(sensor_data(self.history, data, now))
+
+    async def _async_update_data(self):
+        # Refresh only the analysis of current observations, never poll the router.
+        data = (self.router.data or {}) if self.router.last_update_success else {}
+        return sensor_data(self.history, data, time())
 
     def _quality_updated(self):
         if not self.quality.enabled or not self.quality.last_update_success:

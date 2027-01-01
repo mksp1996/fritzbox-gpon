@@ -143,7 +143,15 @@ class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
         store.async_save = AsyncMock()
         fake_storage = types.ModuleType("homeassistant.helpers.storage")
         fake_storage.Store = MagicMock(return_value=store)
+        class DataUpdateCoordinator:
+            def __init__(self, *args, **kwargs):
+                self.data = {}
+            def async_set_updated_data(self, data):
+                self.data = data
+        fake_coordinator = types.ModuleType("homeassistant.helpers.update_coordinator")
+        fake_coordinator.DataUpdateCoordinator = DataUpdateCoordinator
         modules = {PACKAGE: package, PACKAGE + ".metric_history": mh,
+                   "homeassistant.helpers.update_coordinator": fake_coordinator,
                    "homeassistant.helpers.storage": fake_storage}
         with patch.dict(sys.modules, modules):
             hc = importlib.import_module(PACKAGE + ".history_coordinator")
@@ -151,12 +159,17 @@ class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
             data={"internet_ping": {"value": 5, "target": "test-target",
                  "measured_at": datetime.fromtimestamp(NOW, timezone.utc).isoformat()}})
         health = MagicMock(last_update_success=True, data={"health_index":{"value": 90, "coverage": 90}})
-        router = MagicMock(last_update_success=True, data={"rx_power": {"value": -11}},
+        router = MagicMock(last_update_success=True, data={"rx_power": {"value": -11},
+            "rx_signal_margin": {"value": 4, "unit": "dB", "measured_power_dbm": -9,
+            "lower_threshold_dbm": -13, "upper_threshold_dbm": -5,
+            "measurement_source": "NewOpticalSignalLevel"}},
                            quality=quality, health=health)
         with patch.object(hc, "time", return_value=NOW):
             coordinator = hc.HistoryCoordinator(None, types.SimpleNamespace(entry_id="entry"), router)
             await coordinator.async_start()
             self.assertEqual(coordinator.query("rx_power", "24h")["count"], 1)
+            self.assertEqual(coordinator.query("rx_signal_margin", "24h")["count"], 1)
+            self.assertEqual(coordinator.data["rx_trend_status"]["value"], "Lernphase")
             self.assertEqual(coordinator.query("internet_ping", "24h")["count"], 1)
             self.assertEqual(coordinator.query("health_index", "24h")["count"], 0)
             coordinator._quality_updated()
@@ -164,6 +177,8 @@ class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(hc, "time", return_value=NOW+120):
             router.last_update_success = False
             coordinator._router_updated()
+            self.assertEqual(coordinator.data["rx_trend_status"]["value"], "Nicht verfügbar")
+            self.assertNotIn("optical_trend_warning", coordinator.data)
             quality.data["internet_ping"]["target"] = "other"
             coordinator._quality_updated()
             health.data["health_index"]["coverage"] = 100
