@@ -17,6 +17,7 @@ from .const import DOMAIN, PLATFORMS
 from .coordinator import GponCoordinator
 from .quality_coordinator import QualityCoordinator
 from .speedtest_coordinator import SpeedtestCoordinator
+from .speedtest import PROFILES, SERVER_MODES
 from .diagnosis_coordinator import DiagnosisCoordinator
 from .health_coordinator import HealthCoordinator
 from .history_coordinator import HistoryCoordinator, history_store
@@ -45,10 +46,10 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         router = hass.data.get(DOMAIN, {}).get(call.data["entry_id"])
         if router is None or not hasattr(router, "speedtest"):
             raise HomeAssistantError("FRITZ!Box GPON nicht verfügbar")
-        await router.speedtest.async_run(call.data.get("server_mode"))
+        await router.speedtest.async_run(call.data.get("server_mode"), call.data.get("profile"))
 
     async_register_admin_service(hass, DOMAIN, "run_speedtest", run_speedtest,
-                                 schema=vol.Schema({vol.Required("entry_id"): str, vol.Optional("server_mode"): vol.In(("auto", "cloudflare", "custom1", "custom2", "custom3"))}))
+                                 schema=vol.Schema({vol.Required("entry_id"): str, vol.Optional("server_mode"): vol.In(SERVER_MODES), vol.Optional("profile"): vol.In(tuple(PROFILES))}))
     websocket_api.async_register_command(hass, websocket_metric_history)
     return True
 
@@ -110,7 +111,7 @@ async def _async_register_panel(hass: HomeAssistant, entry) -> None:
         frontend_url_path=PANEL_URL,
         sidebar_title=PANEL_TITLE,
         sidebar_icon=PANEL_ICON,
-        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.93",
+        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.94",
         config={
             "entities": entities,
             "device_id": device_id,

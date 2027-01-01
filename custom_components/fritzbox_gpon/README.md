@@ -37,3 +37,10 @@ Die Optik- und Diagnoseansichten zeigen die Änderung der validierten Signalrese
 - **0.1.11:** Ergänzt die Lovelace-Dashboard-Vorlage mit Verbindungsraten, Auslastungsverläufen, optischen Signalwerten, GPON-/SFP-Details und Statistiken.
 - **0.1.12:** Erstellt das FRITZ!Box-GPON-Dashboard beim Einrichten der Integration automatisch als eigenes Dashboard in der Home-Assistant-Seitenleiste.
 - **0.1.13:** Ermittelt die tatsächlichen Entity-IDs dynamisch aus der Home-Assistant-Entity-Registry. Migriert das bestehende Dashboard einmalig und unterstützt dadurch auch umbenannte Sensoren und abweichende Entity-IDs.
+
+
+## Speedtest 2.0
+
+Im Reiter **Speedtest** stehen ab Version 0.1.94 das bisherige sparsame Standardprofil und drei Gigabit-Profile (3/5/10 Zielsekunden je Richtung) mit vier parallelen HTTP-Übertragungen zur Auswahl. Die Dauer ist ein Zielwert; pro Gigabit-Test sind maximal 600 MB Download und 300 MB Upload plus Proben und Protokoll-Overhead vorgesehen. Standard bleibt bei bis zu 97 MB. Standardprofil, Server und freiwilliger Zeitplan werden in den Integrationsoptionen eingestellt. Der HA-Host führt die Messung aus, nicht die FRITZ!Box oder der Browser. Messserver sehen die öffentliche IP-Adresse.
+
+Der lokale Verlauf umfasst bis zu 365 Tage und maximal 1.500 erfolgreiche Messungen. Der Reiter zeigt die letzten 20 Ergebnisse und Statistiken für 30/90/365 Tage. Ein neuer Status- und Problem-Sensor bewertet die letzten drei vergleichbaren erfolgreichen Tests unterhalb von 80 % der gemeldeten Internet-Bandbreite in derselben Richtung. Fehlende Referenzen, wechselnde Profile oder Server sind nicht vergleichbar. Keine Aussage über die vertragliche Tarifleistung und kein automatischer Störungsversand. Weitere Details: [Speedtest 2.0](https://github.com/mksp1996/fritzbox-gpon#0194--speedtest-20).

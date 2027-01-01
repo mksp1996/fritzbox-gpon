@@ -14,12 +14,12 @@ from .const import (DOMAIN, DEFAULT_PORT, CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTER
                     CONF_QUALITY_ENABLED, CONF_QUALITY_TARGET, DEFAULT_QUALITY_TARGET,
                     CONF_FAULT_AUTO, CONF_FAULT_SCRIPT, CONF_FAULT_DELAY,
                     CONF_FAULT_WARNINGS, DEFAULT_FAULT_DELAY,
-                    CONF_SPEEDTEST_AUTO, CONF_SPEEDTEST_INTERVAL, CONF_SPEEDTEST_SERVER,
+                    CONF_SPEEDTEST_AUTO, CONF_SPEEDTEST_INTERVAL, CONF_SPEEDTEST_SERVER, CONF_SPEEDTEST_PROFILE,
                     CONF_HEALTH_WARNING, CONF_HEALTH_CRITICAL)
 from .internet_quality import validate_target
 from .fault_report import validate_script
 from .health import DEFAULT_WARNING, DEFAULT_CRITICAL
-from .speedtest import CUSTOM_SERVER_KEYS, SERVER_MODES, validate_server_url, configured_servers
+from .speedtest import CUSTOM_SERVER_KEYS, SERVER_MODES, PROFILES, validate_server_url, configured_servers
 
 class FritzboxGponConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
@@ -116,6 +116,8 @@ class FritzboxGponOptionsFlow(config_entries.OptionsFlowWithReload):
             vol.Optional(CONF_SPEEDTEST_SERVER, default=self.config_entry.options.get(CONF_SPEEDTEST_SERVER, "auto")):
                 vol.In(SERVER_MODES),
             **{vol.Optional(key, default=self.config_entry.options.get(key, "")): str for key in CUSTOM_SERVER_KEYS},
+            vol.Optional(CONF_SPEEDTEST_PROFILE, default=self.config_entry.options.get(CONF_SPEEDTEST_PROFILE, "standard")):
+                vol.In(tuple(PROFILES)),
             vol.Optional(CONF_SPEEDTEST_AUTO, default=self.config_entry.options.get(CONF_SPEEDTEST_AUTO, False)): bool,
             vol.Optional(CONF_SPEEDTEST_INTERVAL, default=self.config_entry.options.get(CONF_SPEEDTEST_INTERVAL, 24)):
                 vol.All(vol.Coerce(int), vol.Range(min=6, max=168)),

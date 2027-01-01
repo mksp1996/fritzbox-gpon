@@ -27,6 +27,7 @@ SENSORS = {
     "speedtest_upload_pct": ("Speedtest Upload Anteil Internet-Bandbreite", "mdi:percent", "measurement", "%"),
     "speedtest_measured_at": ("Speedtest Letzte erfolgreiche Messung", "mdi:clock-outline", None, None),
     "speedtest_server": ("Speedtest Messserver", "mdi:server-network", None, None),
+    "speedtest_performance_status": ("Speedtest Bewertung letzte drei Tests", "mdi:chart-line", None, None),
     "speedtest_status": ("Speedtest Status", "mdi:speedometer", None, None),
     "internet_ping": ("Internet Ping aktuell", "mdi:timer-outline", "measurement", "ms"),
     "internet_ping_avg": ("Internet Ping Durchschnitt", "mdi:timer-outline", "measurement", "ms"),
@@ -230,7 +231,7 @@ class GponSensor(CoordinatorEntity, SensorEntity):
             attrs.update({name: item[name] for name in ("category", "coverage", "components", "warning_threshold", "critical_threshold", "history") if name in item})
 
         if self.key == "speedtest_status" and isinstance(item, dict):
-            attrs.update({name: item[name] for name in ("auto", "interval_hours", "history", "server_mode", "server_choices") if name in item})
+            attrs.update({name: item[name] for name in ("auto", "interval_hours", "history", "server_mode", "server_choices", "profile", "progress", "statistics") if name in item})
 
         if self.key.startswith("diagnosis_") and isinstance(item, dict):
             attrs.update({name: item[name] for name in ("code", "fiber", "optical", "icmp", "events", "rounds", "window", "fault_report") if name in item})

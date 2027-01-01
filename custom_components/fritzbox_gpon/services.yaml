@@ -28,3 +28,13 @@ run_speedtest:
             - custom1
             - custom2
             - custom3
+    profile:
+      name: Measurement profile
+      description: Optional override. Gigabit profiles use four parallel streams and up to 900 MB of payload, with a best-effort duration per direction.
+      selector:
+        select:
+          options:
+            - standard
+            - gigabit_3
+            - gigabit_5
+            - gigabit_10

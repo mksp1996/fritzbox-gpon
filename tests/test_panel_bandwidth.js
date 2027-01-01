@@ -796,3 +796,29 @@ test("missing trend data does not turn green or fabricate zero reserves", () => 
     assert.match(html,/Nicht verfügbar/);
     assert.doesNotMatch(html,/monitor-good|NaN|undefined|>0 dB/);
 });
+
+test("gigabit profile override, live measurement, statistics and warning display", async () => {
+    const {panel} = makePanel();
+    panel._panel.config.entry_id="entry-1";
+    panel._panel.config.entities.speedtest_status="sensor.status";
+    panel._panel.config.entities.speedtest_performance_status="sensor.performance";
+    panel._hass.user={is_admin:true};
+    panel._hass.states["sensor.status"]={state:"idle",attributes:{profile:"standard",statistics:{"30":{count:2,download:{avg:900,min:800,max:1000}}}}};
+    panel._hass.states["sensor.performance"]={state:"Download wiederholt niedrig",attributes:{}};
+    assert.match(panel.speedtestOverview(), /900 MB/);
+    assert.match(panel.speedtestOverview(), /value="standard" selected/);
+    assert.match(panel.speedtestOverview(), /900 Mbit\/s/);
+    assert.match(panel.speedtestOverview(), /Download wiederholt niedrig/);
+    panel._speedtestProfile="gigabit_5";
+    assert.match(panel.speedtestOverview(), /value="gigabit_5" selected/);
+    panel.render=()=>{};
+    panel._hass.callService=async(_domain,_service,data)=>assert.equal(data.profile,"gigabit_5");
+    await panel.runSpeedtest();
+    panel._hass.states["sensor.status"]={state:"running",attributes:{progress:{phase:"download",rate:980}}};
+    const live=panel.speedtestOverview();
+    assert.match(live, /Download messen/);
+    assert.match(live, /980 Mbit\/s/);
+    assert.match(live, /id="speedtest-profile" disabled/);
+    panel._hass.states["sensor.status"].state="error";
+    assert.doesNotMatch(panel.speedtestOverview(), /class="speedtest-live"/);
+});

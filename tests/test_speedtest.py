@@ -116,3 +116,109 @@ class SpeedtestTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(data["speedtest_server"]["value"], "custom.example")
         self.assertEqual(data["speedtest_status"]["history"][0]["server"], "Cloudflare")
         self.assertIsNone(speedtest.result_data([], "idle", False, 24)["speedtest_server"]["value"])
+
+    async def test_parallel_round_uses_wall_time_and_hard_budget(self):
+        import asyncio
+        active = peak = 0
+        sizes = []
+        async def transfer(_session, size):
+            nonlocal active, peak
+            sizes.append(size)
+            active += 1
+            peak = max(active, peak)
+            await asyncio.sleep(0)
+            active -= 1
+            return .01  # Intentionally unrelated to shared elapsed time.
+        with patch.object(speedtest, "perf_counter", side_effect=[0, .1, 1, 1.1]):
+            result = await speedtest._parallel_measure(None, transfer, 12_000_000, 10, 25_000_000)
+        self.assertEqual(peak, 4)
+        self.assertEqual(sum(sizes), 12_000_000)
+        self.assertEqual(result, 480)
+
+    async def test_parallel_target_stops_after_completed_round(self):
+        transfer = AsyncMock(return_value=.1)
+        with patch.object(speedtest, "perf_counter", side_effect=[0, 4]):
+            result = await speedtest._parallel_measure(None, transfer, 600_000_000, 3, 25_000_000)
+        self.assertEqual(result, 8)
+        self.assertEqual(transfer.await_count, 4)
+
+    async def test_failed_stream_cancels_siblings(self):
+        import asyncio
+        tasks = []
+        async def transfer(_session, _size):
+            tasks.append(asyncio.current_task())
+            await asyncio.sleep(0)
+            if asyncio.current_task() is tasks[0]:
+                raise ValueError("short response")
+            await asyncio.sleep(100)
+        with self.assertRaises(ExceptionGroup):
+            await speedtest._parallel_measure(None, transfer, 600_000_000, 5, 25_000_000)
+        self.assertEqual(len(tasks), 4)
+        self.assertTrue(all(task.done() for task in tasks))
+        self.assertEqual(sum(task.cancelled() for task in tasks), 3)
+
+    async def test_gigabit_upload_reuses_one_synthetic_payload_per_round(self):
+        payloads = []
+        async def transfer(_session, size, payload):
+            self.assertEqual(len(payload), size)
+            payloads.append(payload)
+        with patch.object(speedtest, "perf_counter", side_effect=[0, 4]):
+            await speedtest._parallel_measure(None, transfer, 300_000_000, 3, 10_000_000, upload=True)
+        self.assertEqual(len(payloads), 4)
+        self.assertTrue(all(value is payloads[0] for value in payloads))
+
+    async def test_gigabit_profile_uses_bounded_budgets_and_reports_phases(self):
+        from unittest.mock import Mock
+        progress = Mock()
+        async def parallel(_session, transfer, budget, target, max_size, callback, upload=False):
+            self.assertEqual(target, 5)
+            self.assertEqual(budget, 300_000_000 if upload else 600_000_000)
+            self.assertLessEqual(max_size, 25_000_000)
+            callback(500 if upload else 1000)
+            return 500 if upload else 1000
+        with patch.object(speedtest, "_download", AsyncMock(return_value=.01)), patch.object(
+                speedtest, "_parallel_measure", AsyncMock(side_effect=parallel)):
+            result = await speedtest.measure(profile="gigabit_5", progress=progress)
+        self.assertEqual(result["profile"], "gigabit_5")
+        self.assertEqual(result["download"], 1000)
+        self.assertEqual(result["upload"], 500)
+        self.assertEqual([call.args for call in progress.call_args_list],
+                         [("server", None), ("latency", None), ("download", None),
+                          ("download", 1000), ("upload", None), ("upload", 500)])
+
+    async def test_invalid_profile_never_creates_session(self):
+        with patch.object(speedtest.aiohttp, "ClientSession") as session:
+            with self.assertRaises(ValueError):
+                await speedtest.measure(profile="unknown")
+            session.assert_not_called()
+
+    def test_long_history_is_bounded_and_statistics_are_observed(self):
+        from datetime import datetime, timedelta, timezone
+        now = datetime(2027, 1, 1, tzinfo=timezone.utc)
+        def row(age, down, up):
+            return {"measured_at": (now - timedelta(days=age)).isoformat(), "download": down, "upload": up}
+        rows = [row(366, 10, 10), row(100, 400, 200), row(40, 600, 300),
+                row(1, 1000, 500), row(0, 800, None), row(-1, 9999, 9999)]
+        kept = speedtest.retained_history(rows, now)
+        self.assertEqual(len(kept), 4)
+        stats = speedtest.history_statistics(kept, now)
+        self.assertEqual(stats["30"]["download"], {"avg": 900, "min": 800, "max": 1000, "count": 2})
+        self.assertEqual(stats["30"]["upload"]["count"], 1)
+        self.assertEqual(stats["90"]["count"], 3)
+        self.assertEqual(stats["365"]["count"], 4)
+        self.assertEqual(len(speedtest.retained_history([rows[3]] * 2000, now)), 1500)
+        self.assertEqual(len(speedtest.retained_history(rows[:1], now)), 1)
+        self.assertEqual(speedtest.history_statistics(rows[:1], now)["365"]["count"], 0)
+
+    def test_warning_requires_three_comparable_tests_in_same_direction(self):
+        sample = {"download_pct": 70, "upload_pct": 100, "download_reference": 1000,
+                  "upload_reference": 500, "server": "Cloudflare", "profile": "gigabit_5"}
+        history = [sample.copy() for _ in range(3)]
+        self.assertEqual(speedtest.performance_status(history), "Download wiederholt niedrig")
+        self.assertTrue(speedtest.result_data(history, "success", False, 24)["speedtest_performance_warning"]["value"])
+        self.assertIsNone(speedtest.result_data(history[:2], "success", False, 24)["speedtest_performance_warning"]["value"])
+        history[-1]["download_pct"] = 80
+        self.assertFalse(speedtest.result_data(history, "success", False, 24)["speedtest_performance_warning"]["value"])
+        for changed in ({"profile": "standard"}, {"server": "custom"}, {"download_reference": 900},
+                        {"upload_reference": None}, {"download_pct": None}):
+            self.assertEqual(speedtest.performance_status([sample, sample, {**sample, **changed}]), "Nicht vergleichbar")

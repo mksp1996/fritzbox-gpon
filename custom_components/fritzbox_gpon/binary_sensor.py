@@ -22,6 +22,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities([
         FiberInternetActive(coordinator, entry),
         InternetReachable(coordinator.quality, entry),
+        OpticalProblem(coordinator.speedtest, entry, "speedtest_performance_warning", "Speedtest wiederholt niedrige Bandbreite"),
         *(DiagnosisWarning(coordinator.diagnosis, entry, key, name) for key, name in {
             "diagnosis_high_ping": "Internet Ping erhöht",
             "diagnosis_high_jitter": "Internet Jitter erhöht",

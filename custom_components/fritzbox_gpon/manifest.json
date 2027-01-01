@@ -23,5 +23,5 @@
     "icmplib>=3.0.4"
   ],
   "single_config_entry": true,
-  "version": "0.1.93"
+  "version": "0.1.94"
 }

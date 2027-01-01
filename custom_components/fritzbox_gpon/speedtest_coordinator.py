@@ -9,8 +9,9 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from datetime import timedelta
 
-from .const import DOMAIN, CONF_SPEEDTEST_AUTO, CONF_SPEEDTEST_INTERVAL, CONF_SPEEDTEST_SERVER
-from .speedtest import MAX_HISTORY, measure, percent, result_data, configured_servers
+from .const import DOMAIN, CONF_SPEEDTEST_AUTO, CONF_SPEEDTEST_INTERVAL, CONF_SPEEDTEST_SERVER, CONF_SPEEDTEST_PROFILE
+from .speedtest import (PROFILES, measure, percent, result_data, configured_servers,
+                        retained_history, history_statistics)
 
 _LOGGER = logging.getLogger(__name__)
 COOLDOWN = 300
@@ -23,6 +24,11 @@ class SpeedtestCoordinator(DataUpdateCoordinator):
         self.auto = entry.options.get(CONF_SPEEDTEST_AUTO, False)
         self.interval = entry.options.get(CONF_SPEEDTEST_INTERVAL, 24)
         self.servers = configured_servers(entry.options)
+        self.profile = entry.options.get(CONF_SPEEDTEST_PROFILE, "standard")
+        if self.profile not in PROFILES:
+            self.profile = "standard"
+        self.progress = {}
+        self.statistics = {}
         self.server_mode = entry.options.get(CONF_SPEEDTEST_SERVER, "auto")
         if self.server_mode != "auto" and self.server_mode not in self.servers:
             self.server_mode = "auto"
@@ -36,15 +42,26 @@ class SpeedtestCoordinator(DataUpdateCoordinator):
         self.stopped = False
 
     def _publish(self):
-        self.async_set_updated_data(result_data(self.history, self.status, self.auto, self.interval, self.server_mode, self.servers))
+        self.async_set_updated_data(self._result_data())
+
+    def _result_data(self):
+        return result_data(self.history, self.status, self.auto, self.interval, self.server_mode,
+                           self.servers, self.profile, self.progress, self.statistics)
+
+    def _progress(self, phase, rate=None):
+        self.progress = {"phase": phase, "profile": self.progress.get("profile")}
+        if rate is not None:
+            self.progress["rate"] = rate
+        self._publish()
 
     async def async_start(self):
         try:
             stored = await self.store.async_load()
             if isinstance(stored, list):
-                self.history = [item for item in stored if isinstance(item, dict)][-MAX_HISTORY:]
+                self.history = retained_history(stored)
         except Exception:
             _LOGGER.warning("Speedtest-Verlauf konnte nicht geladen werden")
+        self.statistics = history_statistics(self.history)
         self.status = "success" if self.history else "idle"
         self._publish()
         if self.auto:
@@ -59,10 +76,13 @@ class SpeedtestCoordinator(DataUpdateCoordinator):
 
     async def _async_update_data(self):
         # Entity refresh is read-only and never triggers traffic.
-        return result_data(self.history, self.status, self.auto, self.interval, self.server_mode, self.servers)
+        return self._result_data()
 
-    async def async_run(self, server_mode=None):
+    async def async_run(self, server_mode=None, profile=None):
         mode = self.server_mode if server_mode is None else server_mode
+        profile = self.profile if profile is None else profile
+        if profile not in PROFILES:
+            raise HomeAssistantError("Speedtest-Profil nicht verfügbar.")
         if mode != "auto" and mode not in self.servers:
             raise HomeAssistantError("Speedtest-Server nicht konfiguriert.")
         if self.stopped:
@@ -75,26 +95,29 @@ class SpeedtestCoordinator(DataUpdateCoordinator):
             raise HomeAssistantError("Bitte mindestens fünf Minuten zwischen Speedtests warten.")
         self.gate.update(running=True, last=now)
         self.status = "running"
+        self.progress = {"phase": "server", "profile": profile}
         self._publish()
-        self.task = self.hass.async_create_task(self._run(mode))
+        self.task = self.hass.async_create_task(self._run(mode, profile))
         try:
             await self.task
         finally:
             self.task = None
             self.gate["running"] = False
 
-    async def _run(self, mode):
+    async def _run(self, mode, profile):
         try:
-            result = await measure(self.servers, mode)
+            result = await measure(self.servers, mode, profile, self._progress)
             # Compare only with the router's reported Internet bandwidth,
             # never the optical GPON line rate.
             router = self.router.data if self.router.last_update_success else {}
             for direction in ("download", "upload"):
                 reference = (router or {}).get("internet_bandwidth_" + direction, {}).get("value")
                 result[direction + "_pct"] = percent(result[direction], reference)
-            history = [*self.history, result][-MAX_HISTORY:]
+                result[direction + "_reference"] = reference if result[direction + "_pct"] is not None else None
+            history = retained_history([*self.history, result])
             await self.store.async_save(history)
             self.history = history
+            self.statistics = history_statistics(history)
             self.status = "success"
         except asyncio.CancelledError:
             self.status = "idle"
@@ -104,6 +127,7 @@ class SpeedtestCoordinator(DataUpdateCoordinator):
             _LOGGER.warning("Speedtest fehlgeschlagen: %s", type(err).__name__)
             raise HomeAssistantError("Speedtest fehlgeschlagen.") from err
         finally:
+            self.progress = {}
             self._publish()
 
     async def async_stop(self):
