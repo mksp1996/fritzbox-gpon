@@ -822,3 +822,71 @@ test("gigabit profile override, live measurement, statistics and warning display
     panel._hass.states["sensor.status"].state="error";
     assert.doesNotMatch(panel.speedtestOverview(), /class="speedtest-live"/);
 });
+
+function monthlyFixture(month, complete, value=-11.2) {
+    return {month, timezone:"UTC", complete_month:complete, calendar_days:31,
+        generated_at:"2027-01-02T00:00:00Z",
+        metrics:{rx_power:{unit:"dBm",count:5,days:2,mean:value,min:-12,max:-10}},
+        speedtest:{count:1,metrics:{download:{unit:"Mbit/s",count:1,days:1,mean:950,min:950,max:950}}}};
+}
+
+test("monthly report loads once, selects archived month and renders preview and exports", async () => {
+    const {panel}=makePanel();
+    panel._panel.config.entry_id="entry-1";
+    panel._hass.user={id:"admin",is_admin:true};
+    panel.render=()=>{};
+    let calls=0;
+    panel._hass.callWS=async msg=>{
+        calls++;
+        assert.equal(msg.type,"fritzbox_gpon/monthly_reports");
+        assert.equal(msg.entry_id,"entry-1");
+        return {current:monthlyFixture("2027-01",false),archive:[monthlyFixture("2026-12",true)]};
+    };
+    assert.match(panel.monthlyReportOverview(),/werden geladen/);
+    await new Promise(resolve=>setImmediate(resolve));
+    const html=panel.monthlyReportOverview();
+    assert.match(html,/value="2026-12" selected/);
+    assert.match(html,/-11,2 dBm/);
+    assert.match(html,/2 \/ 31/);
+    assert.match(html,/950 Mbit\/s/);
+    assert.match(html,/JSON herunterladen/);
+    assert.match(html,/CSV herunterladen/);
+    assert.match(panel.monthlyCSV(panel.selectedMonthlyReport()),/"2026-12";"RX-Leistung";"dBm";"-11,2"/);
+    panel._monthlySelection="2027-01";
+    assert.match(panel.monthlyReportOverview(),/Laufender Monat · Vorschau/);
+    assert.equal(calls,1);
+    let output;
+    panel.downloadDiagnosis=(data,filename)=>output={data,filename};
+    panel.downloadMonthly("json");
+    assert.equal(output.filename,"fritzbox-gpon-monatsbericht-2027-01-vorschau.json");
+    panel._hass.user.is_admin=false;
+    assert.match(panel.monthlyReportOverview(),/Administratoren vorbehalten/);
+    assert.equal(panel.selectedMonthlyReport(),null);
+    panel.downloadMonthly("json");
+    assert.equal(calls,1);
+});
+
+test("monthly report cache does not expose a previous entry/user or missing values", async () => {
+    const {panel}=makePanel();
+    panel._panel.config.entry_id="old";
+    panel._hass.user={id:"one",is_admin:true};
+    panel.render=()=>{};
+    let finish;
+    panel._hass.callWS=()=>new Promise(resolve=>{finish=resolve;});
+    panel.monthlyReportOverview();
+    await new Promise(resolve=>setImmediate(resolve));
+    const oldFinish=finish;
+    panel._hass.user={id:"two",is_admin:true};
+    panel._panel.config.entry_id="new";
+    panel.monthlyReportOverview();
+    await new Promise(resolve=>setImmediate(resolve));
+    oldFinish({current:monthlyFixture("2027-01",false,-99),archive:[]});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(panel.selectedMonthlyReport(),null);
+    finish({current:{...monthlyFixture("2027-01",false),metrics:{},speedtest:{count:0,metrics:{}}},archive:[]});
+    await new Promise(resolve=>setImmediate(resolve));
+    const html=panel.monthlyReportOverview();
+    assert.match(html,/Noch keine Messwerte/);
+    assert.doesNotMatch(html,/-99|undefined|NaN/);
+    assert.match(html,/>—<\/td>/);
+});

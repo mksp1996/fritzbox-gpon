@@ -22,6 +22,7 @@ from .diagnosis_coordinator import DiagnosisCoordinator
 from .health_coordinator import HealthCoordinator
 from .history_coordinator import HistoryCoordinator, history_store
 from .metric_history import RANGES, UNITS
+from .monthly_report_coordinator import MonthlyReports, report_store
 from .panel_device import select_panel_device_id
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -51,6 +52,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     async_register_admin_service(hass, DOMAIN, "run_speedtest", run_speedtest,
                                  schema=vol.Schema({vol.Required("entry_id"): str, vol.Optional("server_mode"): vol.In(SERVER_MODES), vol.Optional("profile"): vol.In(tuple(PROFILES))}))
     websocket_api.async_register_command(hass, websocket_metric_history)
+    websocket_api.async_register_command(hass, websocket_monthly_reports)
     return True
 
 
@@ -91,6 +93,27 @@ def websocket_metric_history(hass, connection, msg):
     connection.send_result(msg["id"], router.history.query(msg["key"], msg["period"]))
 
 
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/monthly_reports",
+    vol.Required("entry_id"): str,
+})
+@callback
+def websocket_monthly_reports(hass, connection, msg):
+    """Aggregated reports contain multiple sensors; restrict to administrators."""
+    if not connection.user.is_admin:
+        connection.send_error(msg["id"], websocket_api.ERR_UNAUTHORIZED, "Not authorized")
+        return
+    entry = hass.config_entries.async_get_entry(msg["entry_id"])
+    if entry is None or entry.domain != DOMAIN:
+        connection.send_error(msg["id"], "not_found", "Integration not available")
+        return
+    router = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    if router is None or not hasattr(router, "monthly_reports"):
+        connection.send_error(msg["id"], "not_found", "Reports not available")
+        return
+    connection.send_result(msg["id"], router.monthly_reports.query())
+
+
 async def _async_register_panel(hass: HomeAssistant, entry) -> None:
     """Serve and register the standalone FRITZ!Box-style frontend."""
     panel_data = hass.data.setdefault(DOMAIN, {})
@@ -111,7 +134,7 @@ async def _async_register_panel(hass: HomeAssistant, entry) -> None:
         frontend_url_path=PANEL_URL,
         sidebar_title=PANEL_TITLE,
         sidebar_icon=PANEL_ICON,
-        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.94",
+        module_url=f"{PANEL_STATIC_URL}/panel.js?v=0.1.95",
         config={
             "entities": entities,
             "device_id": device_id,
@@ -145,6 +168,8 @@ async def async_setup_entry(hass: HomeAssistant, entry) -> bool:
     coordinator.history = HistoryCoordinator(hass, entry, coordinator)
     entry.async_on_unload(coordinator.history.stop_listeners)
     await coordinator.history.async_start()
+    coordinator.monthly_reports = MonthlyReports(hass, entry, coordinator)
+    await coordinator.monthly_reports.async_start()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await _async_register_panel(hass, entry)
@@ -154,6 +179,7 @@ async def async_setup_entry(hass: HomeAssistant, entry) -> bool:
 async def async_unload_entry(hass: HomeAssistant, entry) -> bool:
     ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if ok:
+        await hass.data[DOMAIN][entry.entry_id].monthly_reports.async_stop()
         await hass.data[DOMAIN][entry.entry_id].history.async_stop()
         await hass.data[DOMAIN][entry.entry_id].health.async_stop()
         await hass.data[DOMAIN][entry.entry_id].speedtest.async_stop()
@@ -167,3 +193,4 @@ async def async_unload_entry(hass: HomeAssistant, entry) -> bool:
 async def async_remove_entry(hass: HomeAssistant, entry) -> None:
     """Remove only the local history belonging to the removed entry."""
     await history_store(hass, entry).async_remove()
+    await report_store(hass, entry).async_remove()

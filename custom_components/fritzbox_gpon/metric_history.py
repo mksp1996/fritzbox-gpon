@@ -1,6 +1,7 @@
 """Bounded local history of observed numeric values, independent of Recorder."""
 from math import isfinite
 
+from .inetov import internet_active
 from .optical_trend import DIRECTIONS, TREND_KEYS, valid_reference, verified_margin
 
 MINUTE = 60
@@ -17,7 +18,8 @@ ROUTER_UNITS = {"connection_rate_down": "Gbit/s", "connection_rate_up": "Gbit/s"
                 "internet_bandwidth_download": "Mbit/s",
                 "internet_bandwidth_upload": "Mbit/s", "sfp_temperature": "°C"}
 QUALITY_UNITS = {"internet_ping": "ms", "internet_jitter": "ms", "internet_packet_loss": "%"}
-UNITS = {**ROUTER_UNITS, **QUALITY_UNITS, **TREND_KEYS, "health_index": "Punkte"}
+UNITS = {**ROUTER_UNITS, **QUALITY_UNITS, **TREND_KEYS, "health_index": "Punkte",
+         "fiber_active_sample": "%"}
 
 
 def numeric(value):
@@ -36,6 +38,10 @@ def router_values(data):
         if key.startswith("connection_rate_") and item.get("unit") != "Gbit/s":
             value /= 1_000_000  # same conversion as GponSensor.native_value
         yield key, value
+    status = data.get("fiber_internet_status", {})
+    active = internet_active(status.get("value")) if isinstance(status, dict) else None
+    if active is not None:
+        yield "fiber_active_sample", 100 if active else 0
 
 
 class MetricHistory:
